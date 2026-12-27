@@ -1,0 +1,37 @@
+import { SampleCloud } from '../adapters/sample/cloud.ts';
+import { SampleCodeHost } from '../adapters/sample/code-host.ts';
+import type { CloudAdapter, CodeHostAdapter } from '../model/adapters.ts';
+import { ConfigError, type WorkspaceConfig } from './config.ts';
+
+export interface Workspace {
+  id: string;
+  name: string;
+  codeHost: CodeHostAdapter;
+  clouds: CloudAdapter[];
+}
+
+const codeHosts: Record<string, (settings: unknown) => CodeHostAdapter> = {
+  sample: (settings) => SampleCodeHost.fromSettings(settings),
+};
+
+const clouds: Record<string, (id: string, settings: unknown) => CloudAdapter> = {
+  sample: (id, settings) => SampleCloud.fromSettings(id, settings),
+};
+
+function pick<T>(adapters: Record<string, T>, name: string, kind: string): T {
+  const adapter = Object.hasOwn(adapters, name) ? adapters[name] : undefined;
+  if (adapter) return adapter;
+  const known = Object.keys(adapters).join(', ');
+  throw new ConfigError(`Unknown ${kind} adapter "${name}". Available: ${known}.`);
+}
+
+export function openWorkspace(config: WorkspaceConfig): Workspace {
+  return {
+    id: config.id,
+    name: config.name,
+    codeHost: pick(codeHosts, config.codeHost.adapter, 'code host')(config.codeHost.settings),
+    clouds: config.clouds.map((cloud) =>
+      pick(clouds, cloud.adapter, 'cloud')(cloud.id, cloud.settings),
+    ),
+  };
+}

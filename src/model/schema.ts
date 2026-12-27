@@ -1,0 +1,88 @@
+import { z } from 'zod';
+
+/**
+ * The general model. Nothing here may name a product, a cloud, a code host or an agent tool:
+ * adapters translate those into these shapes. See docs/model.md.
+ */
+const id = z.string().min(1).max(200);
+const label = z.string().max(500);
+const count = z.number().int().nonnegative();
+
+export const repoSchema = z.strictObject({ id, name: label });
+
+export const checksState = z.enum(['passing', 'failing', 'running', 'none']);
+export const reviewState = z.enum(['approved', 'changes-requested', 'waiting']);
+export const mergeState = z.enum(['clean', 'conflicts', 'unknown']);
+
+export const pullRequestSchema = z.strictObject({
+  id,
+  repoId: id,
+  number: z.number().int().positive(),
+  title: label,
+  author: label,
+  branch: label,
+  draft: z.boolean(),
+  updatedAt: z.iso.datetime(),
+  checks: checksState,
+  review: reviewState,
+  merge: mergeState,
+  additions: count,
+  deletions: count,
+  changedFiles: count,
+});
+
+export const changedFileSchema = z.strictObject({
+  path: z.string().min(1),
+  change: z.enum(['added', 'modified', 'removed', 'renamed']),
+  additions: count,
+  deletions: count,
+  /** Unified diff text, or null when the host does not provide one, such as for a binary file. */
+  patch: z.string().nullable(),
+});
+
+export const pullRequestDetailSchema = z.strictObject({
+  pullRequest: pullRequestSchema,
+  description: z.string(),
+  files: z.array(changedFileSchema),
+  checkRuns: z.array(z.strictObject({ name: label, state: checksState })),
+  comments: z.array(z.strictObject({ author: label, body: z.string(), path: label.nullable() })),
+});
+
+export const serviceSchema = z.strictObject({
+  id,
+  name: label,
+  kind: z.enum(['compute', 'function', 'database', 'queue', 'storage', 'other']),
+  cloudId: id,
+  environment: label,
+  group: label.nullable(),
+  health: z.enum(['healthy', 'degraded', 'down', 'unknown']),
+  /** Anything specific to one cloud. The app shows these as text and never acts on them. */
+  details: z.array(z.strictObject({ label, value: label })),
+});
+
+export const connectionSchema = z.strictObject({ from: id, to: id });
+
+export const deploySchema = z.strictObject({
+  serviceId: id,
+  environment: label,
+  /** Null when the source did not record one. Show it as unknown; never guess. */
+  commit: z.string().min(7).nullable(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+
+export const agentSchema = z.strictObject({
+  id,
+  name: label,
+  repoId: id.nullable(),
+  branch: label.nullable(),
+  state: z.enum(['working', 'waiting', 'finished', 'unknown']),
+});
+
+export type Repo = z.infer<typeof repoSchema>;
+export type PullRequest = z.infer<typeof pullRequestSchema>;
+export type ChangedFile = z.infer<typeof changedFileSchema>;
+export type PullRequestDetail = z.infer<typeof pullRequestDetailSchema>;
+export type Service = z.infer<typeof serviceSchema>;
+export type Connection = z.infer<typeof connectionSchema>;
+export type Deploy = z.infer<typeof deploySchema>;
+export type Agent = z.infer<typeof agentSchema>;

@@ -1,0 +1,201 @@
+{
+  "id": "sample-shop",
+  "name": "Sample shop",
+  "codeHost": {
+    "adapter": "sample",
+    "settings": {
+      "repos": [
+        {
+          "id": "storefront",
+          "name": "storefront",
+          "pullRequests": 12
+        },
+        {
+          "id": "orders-api",
+          "name": "orders-api",
+          "pullRequests": 11
+        },
+        {
+          "id": "payments",
+          "name": "payments",
+          "pullRequests": 10
+        },
+        {
+          "id": "warehouse",
+          "name": "warehouse",
+          "pullRequests": 9
+        },
+        {
+          "id": "emails",
+          "name": "emails",
+          "pullRequests": 8
+        },
+        {
+          "id": "docs-site",
+          "name": "docs-site",
+          "pullRequests": 0
+        },
+        {
+          "id": "old-reports",
+          "name": "old-reports",
+          "pullRequests": 3,
+          "unreachable": true
+        }
+      ]
+    }
+  },
+  "clouds": [
+    {
+      "id": "cloud-a",
+      "adapter": "sample",
+      "settings": {
+        "services": [
+          {
+            "id": "a/orders",
+            "name": "orders",
+            "kind": "compute",
+            "environment": "prod",
+            "group": "Orders",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Run"
+              }
+            ]
+          },
+          {
+            "id": "a/total",
+            "name": "order-total",
+            "kind": "function",
+            "environment": "prod",
+            "group": "Orders",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Functions"
+              }
+            ]
+          },
+          {
+            "id": "a/orders-db",
+            "name": "orders-db",
+            "kind": "database",
+            "environment": "prod",
+            "group": "Orders",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Firestore"
+              }
+            ]
+          },
+          {
+            "id": "a/events",
+            "name": "order-events",
+            "kind": "queue",
+            "environment": "prod",
+            "group": "Orders",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Pub/Sub"
+              }
+            ]
+          }
+        ],
+        "connections": [
+          {
+            "from": "a/orders",
+            "to": "a/orders-db"
+          },
+          {
+            "from": "a/orders",
+            "to": "a/total"
+          },
+          {
+            "from": "a/orders",
+            "to": "a/events"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cloud-b",
+      "adapter": "sample",
+      "settings": {
+        "services": [
+          {
+            "id": "b/warehouse",
+            "name": "warehouse",
+            "kind": "compute",
+            "environment": "prod",
+            "group": "Warehouse",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "ECS"
+              }
+            ]
+          },
+          {
+            "id": "b/pick-list",
+            "name": "pick-list",
+            "kind": "function",
+            "environment": "prod",
+            "group": "Warehouse",
+            "health": "degraded",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Lambda"
+              }
+            ]
+          },
+          {
+            "id": "b/stock-db",
+            "name": "stock-db",
+            "kind": "database",
+            "environment": "prod",
+            "group": "Warehouse",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "DynamoDB"
+              }
+            ]
+          },
+          {
+            "id": "b/pick-queue",
+            "name": "pick-queue",
+            "kind": "queue",
+            "environment": "prod",
+            "group": "Warehouse",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "SQS"
+              }
+            ]
+          }
+        ],
+        "connections": [
+          {
+            "from": "b/pick-queue",
+            "to": "b/pick-list"
+          },
+          {
+            "from": "b/warehouse",
+            "to": "b/stock-db"
+          }
+        ]
+      }
+    }
+  ]
+}
