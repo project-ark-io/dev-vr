@@ -13,5 +13,5 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strict,
   { rules: limits },
-  { files: ['test/**'], rules: { 'max-lines-per-function': 'off' } },
+  { files: ['test/**', 'e2e/**'], rules: { 'max-lines-per-function': 'off' } },
 );

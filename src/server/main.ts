@@ -5,20 +5,26 @@ import { ConfigError, loadWorkspace } from '../workspace/config.ts';
 import { openWorkspace } from '../workspace/open.ts';
 import { createApp } from './app.ts';
 import { readOptions } from './options.ts';
+import { builtPages, devPages } from './pages.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 async function start(): Promise<void> {
-  const { workspaceFolder, port } = readOptions(process.argv.slice(2));
+  const { workspaceFolder, port, dev } = readOptions(process.argv.slice(2));
   if (workspaceFolder) await protectWorkspace(root, workspaceFolder);
   const config = await loadWorkspace(workspaceFolder ?? `${root}samples/workspace`);
-  const app = createApp(openWorkspace(config), (_request, response) => {
-    response.writeHead(404).end('The VR space is not built yet. Try /api/workspace');
-  });
-  const server = createServer(app);
+  const server = createServer();
+  const pages = dev ? await devPages(root, server) : await readBuild();
+  server.on('request', createApp(openWorkspace(config), pages));
   server.on('error', (error) => fail(`Could not start on port ${port}: ${error.message}`));
   server.listen(port, '127.0.0.1', () => {
     console.log(`Dev VR is showing "${config.name}" at http://localhost:${port}`);
+  });
+}
+
+async function readBuild() {
+  return builtPages(`${root}dist`).catch(() => {
+    throw new ConfigError('The app is not built yet. Run "npm start", which builds it first.');
   });
 }
 
