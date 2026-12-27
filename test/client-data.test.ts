@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { samplePullRequest } from '../src/adapters/sample/content.ts';
+import { readAddress, writeAddress } from '../src/client/address.ts';
+import { byReadiness, readiness } from '../src/client/data/readiness.ts';
+import type { Source } from '../src/client/data/source.ts';
+import { WorkspaceStore } from '../src/client/data/store.ts';
+import type { PullRequest } from '../src/model/schema.ts';
+
+const ready: PullRequest = {
+  ...samplePullRequest('shop', 0, 1),
+  draft: false,
+  checks: 'passing',
+  review: 'approved',
+  merge: 'clean',
+};
+
+describe('readiness', () => {
+  it('is ready only when every condition is met', () => {
+    expect(readiness(ready)).toBe('ready');
+    expect(readiness({ ...ready, checks: 'none' })).toBe('ready');
+    expect(readiness({ ...ready, draft: true })).toBe('waiting');
+    expect(readiness({ ...ready, checks: 'running' })).toBe('waiting');
+    expect(readiness({ ...ready, review: 'waiting' })).toBe('waiting');
+    expect(readiness({ ...ready, merge: 'unknown' })).toBe('waiting');
+    expect(readiness({ ...ready, merge: 'conflicts' })).toBe('needs-work');
+    expect(readiness({ ...ready, checks: 'failing' })).toBe('needs-work');
+    expect(readiness({ ...ready, review: 'changes-requested' })).toBe('needs-work');
+  });
+
+  it('puts ready ones first', () => {
+    const blocked = { ...ready, merge: 'conflicts' as const, updatedAt: '2026-02-01T00:00:00Z' };
+    expect(byReadiness([blocked, ready])).toEqual([ready, blocked]);
+  });
+});
+
+it('reads back the address it writes, and ignores a malformed one', () => {
+  const open = { repoId: 'team/shop app', number: 12 };
+  expect(readAddress(writeAddress(open))).toEqual(open);
+  for (const hash of ['', '#/', '#/shop/0', '#/shop/x', '#/%E0%A4%A/1']) {
+    expect(readAddress(hash)).toBeNull();
+  }
+});
+
+function fakeSource(overrides: Partial<Source> = {}): Source {
+  const workspaceId = 'one';
+  return {
+    workspace: async () => ({
+      workspaceId,
+      name: 'One',
+      repos: ['shop', 'broken'].map((id) => ({ id, name: id })),
+    }),
+    pullRequests: async (repoId) => {
+      if (repoId === 'broken') throw new Error('offline');
+      return { workspaceId, pullRequests: [ready], truncated: false };
+    },
+    pullRequest: async (repoId, number) => ({
+      workspaceId,
+      detail: {
+        pullRequest: { ...ready, repoId, number },
+        description: '',
+        files: [],
+        checkRuns: [],
+        comments: [],
+      },
+    }),
+    ...overrides,
+  };
+}
+
+describe('workspace store', () => {
+  it('keeps other repos when one fails, and recovers on retry', async () => {
+    let online = false;
+    const base = fakeSource();
+    const source = fakeSource({
+      pullRequests: (repoId, signal) => base.pullRequests(online ? 'shop' : repoId, signal),
+    });
+    const store = new WorkspaceStore(source);
+    await store.load();
+    expect(store.pullRequests.get('shop')?.status).toBe('ready');
+    expect(store.pullRequests.get('broken')?.status).toBe('failed');
+    online = true;
+    await store.loadRepo('broken');
+    expect(store.pullRequests.get('broken')?.status).toBe('ready');
+  });
+
+  it('ignores a pull request that arrives after another was opened', async () => {
+    const waiting: (() => void)[] = [];
+    const base = fakeSource();
+    const store = new WorkspaceStore(
+      fakeSource({
+        pullRequest: async (repoId, number, signal) => {
+          await new Promise<void>((resolve) => waiting.push(resolve));
+          return base.pullRequest(repoId, number, signal);
+        },
+      }),
+    );
+    await store.load();
+    const first = store.show({ repoId: 'shop', number: 1 });
+    const second = store.show({ repoId: 'shop', number: 2 });
+    waiting[1]?.();
+    waiting[0]?.();
+    await Promise.all([first, second]);
+    expect(store.detail).toMatchObject({ value: { pullRequest: { number: 2 } } });
+  });
+
+  it('drops everything when the server switches to another workspace', async () => {
+    const base = fakeSource();
+    let workspaceId = 'one';
+    const store = new WorkspaceStore(
+      fakeSource({
+        workspace: async (signal) => ({
+          ...(await base.workspace(signal)),
+          workspaceId,
+          repos: workspaceId === 'one' ? [{ id: 'shop', name: 'shop' }] : [],
+        }),
+        pullRequests: async () => ({ workspaceId, pullRequests: [ready], truncated: false }),
+      }),
+    );
+    await store.load();
+    await store.show({ repoId: 'shop', number: 1 });
+    workspaceId = 'two';
+    await store.loadRepo('shop');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(store.pullRequests.size).toBe(0);
+    expect(store.open).toBeNull();
+    expect(store.detail.status).toBe('loading');
+  });
+});

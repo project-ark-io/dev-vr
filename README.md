@@ -2,20 +2,29 @@
 
 A VR space for developers: see the pull requests about to merge, the agents working on them, and the systems each change affects.
 
-**Status: early development.** The data model, sample workspace and local server work. There is no VR space yet.
+![Pull requests from a made-up workspace, arranged in columns with the ready ones closest](docs/space.png)
+
+**Status: early development.** You can browse made-up pull requests and read their diffs in VR. It can't show real repos yet, and it hasn't been tried on a real headset.
 
 ## Set up
 
-Needs Node.js 24.
+Needs Node.js 24 and Chrome.
 
 ```sh
 npm run setup
-npm start
+npm run dev
 ```
 
-Then open http://localhost:5180/api/workspace. It shows a made-up workspace, so you need no accounts.
+Open http://localhost:5180. You can use it with a mouse and keyboard, or choose **Enter VR with a pretend headset** to move emulated hands and controllers. You need no accounts.
 
-To check a change, run `npm run verify`. Nothing is deployed; the app runs on your own computer.
+`npm start` runs the built version, without the pretend headset. A real headset can't connect yet, because the server only answers this computer until there is a login.
+
+| Check                              | Command              |
+| ---------------------------------- | -------------------- |
+| Format, lint, types and unit tests | `npm run verify`     |
+| Chrome and pretend-headset tests   | `npm run test:space` |
+
+Nothing is deployed; the app runs on your own computer.
 
 ## Use your own workspace
 

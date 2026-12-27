@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dev VR</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/client/main.ts"></script>
+  </head>
+  <body>
+    <canvas
+      id="space"
+      tabindex="0"
+      role="application"
+      aria-label="Pull requests. Use the arrow keys to move, Enter to open and Escape to close."
+    ></canvas>
+    <main id="bar">
+      <button id="enter" type="button" hidden>Enter VR</button>
+      <p id="note" role="status"></p>
+      <p>
+        Drag to look around. Arrow keys move, Enter opens, Escape closes, + and − change text size.
+      </p>
+    </main>
+    <div id="live" aria-live="polite"></div>
+  </body>
+</html>
