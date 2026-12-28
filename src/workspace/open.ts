@@ -1,13 +1,16 @@
 import { SampleCloud } from '../adapters/sample/cloud.ts';
 import { SampleCodeHost } from '../adapters/sample/code-host.ts';
 import type { CloudAdapter, CodeHostAdapter } from '../model/adapters.ts';
+import type { Connection, System } from '../model/schema.ts';
 import { ConfigError, type WorkspaceConfig } from './config.ts';
 
 export interface Workspace {
   id: string;
   name: string;
   codeHost: CodeHostAdapter;
-  clouds: CloudAdapter[];
+  clouds: { id: string; adapter: CloudAdapter }[];
+  systems: System[];
+  connections: Connection[];
 }
 
 const codeHosts: Record<string, (settings: unknown) => CodeHostAdapter> = {
@@ -30,8 +33,11 @@ export function openWorkspace(config: WorkspaceConfig): Workspace {
     id: config.id,
     name: config.name,
     codeHost: pick(codeHosts, config.codeHost.adapter, 'code host')(config.codeHost.settings),
-    clouds: config.clouds.map((cloud) =>
-      pick(clouds, cloud.adapter, 'cloud')(cloud.id, cloud.settings),
-    ),
+    clouds: config.clouds.map(({ id, adapter, settings }) => ({
+      id,
+      adapter: pick(clouds, adapter, 'cloud')(id, settings),
+    })),
+    systems: config.systems,
+    connections: config.connections,
   };
 }

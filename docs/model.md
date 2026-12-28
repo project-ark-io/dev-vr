@@ -2,6 +2,10 @@
 
 The headset app only understands the shapes in [`src/model/schema.ts`](../src/model/schema.ts). Adapters translate real sources into them. This page is the check, done on paper before any cloud adapter was written, that both Google Cloud and AWS fit.
 
+## Systems
+
+A system is a named part of the workspace: a list of repos, and the services whose `group` it names. Systems are set in the workspace config, because no cloud or code host knows them. Two systems are wired together on the map when a service in one calls a service in the other.
+
 ## Services
 
 | `kind`     | Google Cloud                           | AWS                          |

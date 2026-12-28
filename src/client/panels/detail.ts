@@ -100,7 +100,7 @@ export class DetailPanel {
 
   #paint(context: CanvasRenderingContext2D, hovered: string | null): Region[] {
     const { width, height } = context.canvas;
-    drawBox(context, { x: 0, y: 0, width, height }, colors.panel);
+    drawBox(context, { x: 0, y: 0, width, height }, colors.panel, colors.line);
     if (this.#load.status !== 'ready') return this.#paintState(context, hovered);
     const view = { context, hovered, actions: this.#actions };
     const detail = this.#load.value;

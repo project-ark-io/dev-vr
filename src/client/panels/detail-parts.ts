@@ -50,7 +50,7 @@ export function drawHeading(
   const line = { x: 100, width: right - 130 };
   const { number, title, author, branch } = pullRequest;
   drawReadiness(context, state, { x: 56, y: 58, radius: 22 });
-  drawText(context, safeLine(title), { ...line, y: 56, size: 44, weight: 700 });
+  drawText(context, safeLine(title), { ...line, y: 56, size: 44 });
   const facts = [readinessLabels[state], statusText(pullRequest), `#${number}`, author, branch];
   const color = readinessColors[state];
   drawText(context, safeLine(facts.join(' · ')), { ...line, y: 116, size: 28, color });
@@ -97,7 +97,7 @@ function drawFileName(
   const file = detail.files[target - 1];
   const line = { x: x + 18, width: width - 36 };
   const short = name.split('/').at(-1) ?? name;
-  drawText(context, short, { ...line, y: y + (file ? 24 : 36), size: 27, weight: 600 });
+  drawText(context, short, { ...line, y: y + (file ? 24 : 36), size: 27 });
   if (!file) return;
   const facts = `${file.change} · +${file.additions} −${file.deletions}`;
   drawText(context, facts, { ...line, y: y + 53, size: 22, color: colors.quiet });

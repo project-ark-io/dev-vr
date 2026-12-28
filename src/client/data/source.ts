@@ -1,9 +1,20 @@
 import type { z } from 'zod';
-import { pullRequestReply, pullRequestsReply, workspaceReply } from '../../model/api.ts';
-import type { PullRequestReply, PullRequestsReply, WorkspaceReply } from '../../model/api.ts';
+import {
+  pullRequestReply,
+  pullRequestsReply,
+  servicesReply,
+  workspaceReply,
+} from '../../model/api.ts';
+import type {
+  PullRequestReply,
+  PullRequestsReply,
+  ServicesReply,
+  WorkspaceReply,
+} from '../../model/api.ts';
 
 export interface Source {
   workspace(signal: AbortSignal): Promise<WorkspaceReply>;
+  services(signal: AbortSignal): Promise<ServicesReply>;
   pullRequests(repoId: string, signal: AbortSignal): Promise<PullRequestsReply>;
   pullRequest(repoId: string, number: number, signal: AbortSignal): Promise<PullRequestReply>;
 }
@@ -18,6 +29,7 @@ const repoPath = (repoId: string) => `/api/repos/${encodeURIComponent(repoId)}/p
 
 export const serverSource: Source = {
   workspace: (signal) => read(workspaceReply, '/api/workspace', signal),
+  services: (signal) => read(servicesReply, '/api/services', signal),
   pullRequests: (repoId, signal) => read(pullRequestsReply, repoPath(repoId), signal),
   pullRequest: (repoId, number, signal) =>
     read(pullRequestReply, `${repoPath(repoId)}/${number}`, signal),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sampleFiles, samplePullRequest } from '../src/adapters/sample/content.ts';
 import { Reader } from '../src/client/panels/reader.ts';
-import { cardsPerPage, pageOf, place } from '../src/client/space/layout.ts';
+import { cardsPerPage, pageOf, systemLayout, systemPlace } from '../src/client/space/layout.ts';
 import { fileLines, toRows } from '../src/client/text/rows.ts';
 import { safeLine, safeLines } from '../src/client/text/safe.ts';
 import { shorten, wrap } from '../src/client/text/wrap.ts';
@@ -101,9 +101,17 @@ describe('layout', () => {
     expect(pageOf([], 0)).toEqual({ cards: [], page: 0, pages: 1 });
   });
 
-  it('puts the first repo on the left and the last on the right', () => {
-    expect(place(0, 3, 0, 2).x).toBeLessThan(0);
-    expect(place(1, 3, 0, 2).x).toBeCloseTo(0);
-    expect(place(2, 3, 0, 2).x).toBeGreaterThan(0);
+  it('spreads systems evenly from left to right', () => {
+    expect(systemPlace(0, 3).x).toBeLessThan(0);
+    expect(systemPlace(1, 3).x).toBeCloseTo(0);
+    expect(systemPlace(2, 3).x).toBeCloseTo(-systemPlace(0, 3).x);
+  });
+
+  it('puts services left of pull requests, centered together', () => {
+    const { servicePlace, repoYaw } = systemLayout(2, 1);
+    expect(servicePlace(0, 0, 1).yaw).toBeGreaterThan(servicePlace(1, 0, 1).yaw);
+    expect(servicePlace(1, 0, 1).yaw).toBeGreaterThan(repoYaw(0));
+    expect(systemLayout(0, 1).repoYaw(0)).toBeCloseTo(0);
+    expect(systemLayout(1, 0).servicePlace(0, 0, 1).yaw).toBeCloseTo(0);
   });
 });

@@ -1,82 +1,124 @@
-import { Group } from 'three';
+import type { Group } from 'three';
 import { readAddress, writeAddress } from './address.ts';
-import type { Change, WorkspaceStore } from './data/store.ts';
+import { home, type Change, type WorkspaceStore } from './data/store.ts';
+import { systemsOf, type SystemParts } from './data/systems.ts';
 import { DetailPanel } from './panels/detail.ts';
 import type { Panel } from './panels/panel.ts';
+import { createServicePanel, describeService, type ServiceDetail } from './panels/service.ts';
 import { createMessage, createToolbar } from './panels/toolbar.ts';
-import { Columns } from './space/columns.ts';
 import { eyeHeight } from './space/layout.ts';
+import { SystemMap } from './space/system-map.ts';
+import { SystemView } from './space/system-view.ts';
+import type { View } from './space/view.ts';
 
 const textScales = [0.85, 1, 1.2, 1.4];
+const inFront = { x: 0, y: eyeHeight, z: -1.25, yaw: 0, pitch: 0 };
 
-/** Connects the data to the panels. Mouse, hands and keyboard all end up here. */
+/** Connects the data to what is on screen. Mouse, hands and keyboard all end up here. */
 export class App {
-  readonly columns: Columns;
   readonly detail: DetailPanel;
+  readonly #map: SystemMap;
+  readonly #system: SystemView;
   readonly #store: WorkspaceStore;
   readonly #space: Group;
-  readonly #browse = new Group();
   readonly #announce: (text: string) => void;
+  #systems: SystemParts[] = [];
   #message: Panel | null = null;
+  #service: Panel | null = null;
   #textSize = 1;
 
   constructor(store: WorkspaceStore, space: Group, announce: (text: string) => void) {
     this.#store = store;
     this.#space = space;
     this.#announce = announce;
-    this.columns = new Columns(this.#browse, store);
+    const textScale = () => this.#scale;
+    this.#map = new SystemMap(store, textScale, (systemId) => void store.go({ ...home, systemId }));
+    this.#system = new SystemView(store, textScale);
     this.detail = new DetailPanel({
       close: () => this.close(),
       retry: () => void store.retryDetail(),
       changed: () => this.#announceTab(),
       moved: () => this.#announce(this.detail.reader.position),
     });
-    this.detail.panel.moveTo({ x: 0, y: eyeHeight, z: -1.25, yaw: 0, pitch: 0 });
+    this.detail.panel.moveTo(inFront);
     const toolbar = createToolbar({
+      map: () => void store.go(home),
       smaller: () => this.changeText(-1),
       larger: () => this.changeText(1),
       reload: () => void this.#load(),
     });
     toolbar.moveTo({ x: 0, y: eyeHeight - 0.72, z: -1.05, yaw: 0, pitch: -0.6 });
-    space.add(this.#browse, toolbar.mesh);
+    space.add(toolbar.mesh);
     store.subscribe((change) => this.#update(change));
-    addEventListener('popstate', () => void store.show(readAddress(location.hash)));
+    addEventListener('popstate', () => void store.go(readAddress(location.hash)));
+  }
+
+  /** What the arrow keys move around, or null while something is open in front of it. */
+  get view(): View | null {
+    const { systemId, serviceId, pullRequest } = this.#store.spot;
+    if (serviceId || pullRequest) return null;
+    return systemId ? this.#system : this.#map;
+  }
+
+  get #scale(): number {
+    return textScales[this.#textSize] ?? 1;
   }
 
   start(): void {
-    this.#store.open = readAddress(location.hash);
-    this.#showOpen();
+    this.#store.spot = readAddress(location.hash);
+    this.#showSpot();
     void this.#load();
+  }
+
+  animate(seconds: number): void {
+    this.view?.animate(seconds);
   }
 
   async #load(): Promise<void> {
     await this.#store.load();
     const { workspace, open } = this.#store;
-    if (workspace.status !== 'ready' || open) return;
-    this.#announce(`Loaded ${workspace.value.repos.length} repos`);
+    if (workspace.status === 'ready' && !open) {
+      this.#announce(`Loaded ${this.#systems.length} systems`);
+    }
   }
 
+  /** Goes back one step: from a pull request or service to its system, then to the map. */
   close(): void {
-    void this.#store.show(null);
+    const { systemId, serviceId, pullRequest } = this.#store.spot;
+    if (pullRequest) {
+      const holds = ({ repos }: SystemParts) => repos.some(({ id }) => id === pullRequest.repoId);
+      const owner = systemId ?? this.#systems.find(holds)?.id ?? null;
+      void this.#store.go({ ...home, systemId: owner });
+    } else if (serviceId) void this.#store.go({ ...home, systemId });
+    else void this.#store.go(home);
   }
 
   changeText(step: 1 | -1): void {
     this.#textSize = Math.max(0, Math.min(textScales.length - 1, this.#textSize + step));
-    const scale = textScales[this.#textSize] ?? 1;
-    this.columns.textScale = scale;
-    this.columns.redraw();
-    this.detail.setTextScale(scale);
+    this.#map.redraw();
+    this.#system.redraw();
+    this.detail.setTextScale(this.#scale);
+    this.#showService();
     this.#announce(`Text size ${this.#textSize + 1} of ${textScales.length}`);
   }
 
   #update(change: Change): void {
-    if (change.kind === 'workspace') {
-      this.columns.rebuild();
-      this.#showMessage();
-      this.#showOpen();
+    if (change.kind === 'workspace' || change.kind === 'services') {
+      const { workspace, services } = this.#store;
+      this.#systems = workspace.status === 'ready' ? systemsOf(workspace.value, services) : [];
+      this.#map.rebuild(this.#systems);
+      this.#system.forget();
+      if (change.kind === 'workspace') this.#showMessage();
+      this.#showSpot();
     }
-    if (change.kind === 'repo') this.columns.rebuildRepo(change.repoId);
-    if (change.kind === 'open') this.#showOpen();
+    if (change.kind === 'repo') {
+      this.#system.updateRepo(change.repoId);
+      this.#map.redraw();
+    }
+    if (change.kind === 'open') {
+      this.#showSpot();
+      this.#announceSpot();
+    }
     if (change.kind === 'detail') {
       this.detail.show(this.#store.detail);
       const { detail } = this.#store;
@@ -85,32 +127,81 @@ export class App {
     }
   }
 
-  /** The list stays where it was behind the open pull request, so closing returns to the same place. */
-  #showOpen(): void {
-    const { open } = this.#store;
-    this.#browse.visible = open === null;
+  /** Only what is showing stays in the space, because pointing also finds hidden things. */
+  #showSpot(): void {
+    const { workspace, services, spot, open } = this.#store;
+    const system = this.#systems.find(({ id }) => id === spot.systemId);
+    const loaded = workspace.status === 'ready' && services.status !== 'loading';
+    if (spot.systemId && !system && loaded) return void this.#store.go({ ...spot, systemId: null });
+    if (system) this.#system.show(system);
+    const { view } = this;
+    for (const item of [this.#map, this.#system]) {
+      if (item === view) this.#space.add(item.group);
+      else item.group.removeFromParent();
+    }
+    this.#showService();
     this.detail.show(this.#store.detail);
     if (open) this.#space.add(this.detail.panel.mesh);
     else this.detail.panel.mesh.removeFromParent();
-    const address = writeAddress(open);
+    const address = writeAddress(spot);
     if (address !== (location.hash || '#/')) history.pushState(null, '', address);
+  }
+
+  #serviceDetail(): ServiceDetail | null {
+    const { services, spot, open } = this.#store;
+    if (services.status !== 'ready' || open) return null;
+    const service = services.value.services.find(({ id }) => id === spot.serviceId);
+    return service ? { ...services.value, service } : null;
+  }
+
+  #showService(): void {
+    this.#service?.dispose();
+    this.#service = null;
+    const { services, spot, open } = this.#store;
+    const detail = this.#serviceDetail();
+    if (detail) {
+      const actions = {
+        close: () => this.close(),
+        open: (serviceId: string) => {
+          const owner = this.#systems.find((system) =>
+            system.services.some(({ id }) => id === serviceId),
+          );
+          void this.#store.go({ ...home, serviceId, systemId: owner?.id ?? spot.systemId });
+        },
+      };
+      this.#service = createServicePanel(detail, actions, this.#scale);
+    } else if (spot.serviceId && !open) {
+      const waiting = services.status === 'loading';
+      const text = waiting ? 'Loading service…' : "Couldn't find this service";
+      this.#service = createMessage(text, waiting ? null : () => this.close(), 'Go back');
+    }
+    if (this.#service) this.#space.add(this.#service.moveTo(inFront).mesh);
   }
 
   #showMessage(): void {
     this.#message?.dispose();
     this.#message = null;
     const { workspace } = this.#store;
-    if (workspace.status === 'ready' && workspace.value.repos.length > 0) return;
+    if (workspace.status === 'ready' && this.#systems.length > 0) return;
     const text = {
       loading: 'Loading workspace…',
       failed: "Couldn't reach the local server",
-      ready: 'This workspace has no repos yet',
+      ready: 'This workspace has nothing in it yet',
     }[workspace.status];
     const retry = workspace.status === 'loading' ? null : () => void this.#load();
     this.#message = createMessage(text, retry);
-    this.#message.moveTo({ x: 0, y: eyeHeight, z: -1.6, yaw: 0, pitch: 0 });
-    this.#browse.add(this.#message.mesh);
+    this.#message.moveTo({ ...inFront, z: -1.6 });
+    this.#map.group.add(this.#message.mesh);
     this.#announce(text);
+  }
+
+  #announceSpot(): void {
+    const { spot, open } = this.#store;
+    if (open) return;
+    const service = this.#serviceDetail();
+    if (service) return this.#announce(describeService(service));
+    const system = this.#systems.find(({ id }) => id === spot.systemId);
+    this.#announce(system ? `Inside ${system.name}` : 'Map of systems');
   }
 
   #announceTab(): void {

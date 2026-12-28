@@ -2,9 +2,9 @@
 
 A VR space for developers: see the pull requests about to merge, the agents working on them, and the systems each change affects.
 
-![Pull requests from a made-up workspace, arranged in columns with the ready ones closest](docs/space.png)
+![A made-up workspace as a map: glowing wireframe systems, wired to the ones they talk to](docs/space.png)
 
-**Status: early development.** You can browse made-up pull requests and read their diffs in VR. It can't show real repos yet, and it hasn't been tried on a real headset.
+**Status: early development.** You can explore made-up systems in VR: open one to see its services and pull requests, then read a diff. It can't show real repos yet, and it hasn't been tried on a real headset.
 
 ## Set up
 
@@ -49,12 +49,13 @@ Nothing is deployed; the app runs on your own computer.
 npm start -- --workspace /path/to/private/folder
 ```
 
-The folder needs a `workspace.json`; copy [the sample](samples/workspace/workspace.json) to start. Keep it outside this repo. Only sample adapters exist so far, so it can't show real repos yet.
+The folder needs a `workspace.json`; copy [the sample](samples/workspace/workspace.json) to start. Its `systems` list says which repos and service groups belong together; anything left out appears under "Everything else". Keep it outside this repo. Only sample adapters exist so far, so it can't show real repos yet.
 
 Add other names that must stay private to a `private-names.txt` beside it, one per line. Pushes from this checkout are then blocked if a commit contains any of them. See [the decision](docs/adr/0001-private-workspaces.md).
 
 ## How it will work
 
+- **Systems as a map.** Each system is a node. Open it to see its services, how they connect, and its pull requests.
 - **Pull requests first.** Browse what's open, see checks, reviews and conflicts, and read the diff.
 - **Agents beside them.** See which coding agent is on which branch, and which is waiting for you.
 - **Systems for context.** See which services a change affects, and whether merged work is live.

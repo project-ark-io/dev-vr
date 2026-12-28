@@ -3,7 +3,7 @@ import { samplePullRequest } from '../src/adapters/sample/content.ts';
 import { readAddress, writeAddress } from '../src/client/address.ts';
 import { byReadiness, readiness } from '../src/client/data/readiness.ts';
 import type { Source } from '../src/client/data/source.ts';
-import { WorkspaceStore } from '../src/client/data/store.ts';
+import { home, WorkspaceStore } from '../src/client/data/store.ts';
 import type { PullRequest } from '../src/model/schema.ts';
 
 const ready: PullRequest = {
@@ -34,10 +34,23 @@ describe('readiness', () => {
 });
 
 it('reads back the address it writes, and ignores a malformed one', () => {
-  const open = { repoId: 'team/shop app', number: 12 };
-  expect(readAddress(writeAddress(open))).toEqual(open);
-  for (const hash of ['', '#/', '#/shop/0', '#/shop/x', '#/%E0%A4%A/1']) {
-    expect(readAddress(hash)).toBeNull();
+  const pullRequest = { repoId: 'team/shop app', number: 12 };
+  const spots = [
+    home,
+    { ...home, pullRequest },
+    { ...home, systemId: 'orders' },
+    { ...home, systemId: 'orders', serviceId: 'arn:aws:x/orders db' },
+  ];
+  for (const spot of spots) expect(readAddress(writeAddress(spot))).toEqual(spot);
+  const broken = ['', '#/', '#/pr/shop/0', '#/pr/shop/x', '#/pr/shop', '#/pr/%E0%A4%A/1'];
+  for (const hash of [
+    ...broken,
+    '#/system/',
+    '#/system/a/b/c',
+    '#/system/a/%E0%A4%A',
+    'x/pr/a/1',
+  ]) {
+    expect(readAddress(hash)).toEqual(home);
   }
 });
 
@@ -48,7 +61,9 @@ function fakeSource(overrides: Partial<Source> = {}): Source {
       workspaceId,
       name: 'One',
       repos: ['shop', 'broken'].map((id) => ({ id, name: id })),
+      systems: [],
     }),
+    services: async () => ({ workspaceId, services: [], connections: [], unreachable: [] }),
     pullRequests: async (repoId) => {
       if (repoId === 'broken') throw new Error('offline');
       return { workspaceId, pullRequests: [ready], truncated: false };
@@ -103,6 +118,15 @@ describe('workspace store', () => {
     expect(store.detail).toMatchObject({ value: { pullRequest: { number: 2 } } });
   });
 
+  it('returns to the same system when a pull request closes', async () => {
+    const store = new WorkspaceStore(fakeSource());
+    await store.load();
+    await store.go({ ...home, systemId: 'orders' });
+    await store.show({ repoId: 'shop', number: 1 });
+    await store.show(null);
+    expect(store.spot).toEqual({ ...home, systemId: 'orders' });
+  });
+
   it('drops everything when the server switches to another workspace', async () => {
     const base = fakeSource();
     let workspaceId = 'one';
@@ -113,16 +137,17 @@ describe('workspace store', () => {
           workspaceId,
           repos: workspaceId === 'one' ? [{ id: 'shop', name: 'shop' }] : [],
         }),
+        services: async () => ({ workspaceId, services: [], connections: [], unreachable: [] }),
         pullRequests: async () => ({ workspaceId, pullRequests: [ready], truncated: false }),
       }),
     );
     await store.load();
-    await store.show({ repoId: 'shop', number: 1 });
+    await store.go({ ...home, systemId: 'shop', pullRequest: { repoId: 'shop', number: 1 } });
     workspaceId = 'two';
     await store.loadRepo('shop');
     await new Promise((resolve) => setImmediate(resolve));
     expect(store.pullRequests.size).toBe(0);
-    expect(store.open).toBeNull();
+    expect(store.spot).toEqual(home);
     expect(store.detail.status).toBe('loading');
   });
 });

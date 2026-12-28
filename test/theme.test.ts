@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { colors, readinessColors, rowColors } from '../src/client/panels/theme.ts';
+import { colors, healthColors, readinessColors, rowColors } from '../src/client/panels/theme.ts';
 
 function brightness(hex: string): number {
   const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
@@ -16,8 +16,16 @@ function contrast(one: string, two: string): number {
 
 it('keeps every text color readable on every background it is drawn on', () => {
   const pairs = [
-    ...[colors.text, colors.quiet, ...Object.values(readinessColors)].flatMap((ink) =>
-      [colors.panel, colors.raised, colors.hover].map((paper) => [ink, paper] as const),
+    ...[
+      colors.text,
+      colors.quiet,
+      colors.line,
+      ...Object.values(readinessColors),
+      ...Object.values(healthColors),
+    ].flatMap((ink) =>
+      [colors.space, colors.panel, colors.raised, colors.hover].map(
+        (paper) => [ink, paper] as const,
+      ),
     ),
     ...Object.values(rowColors).flatMap(({ ink, paper }) => [
       [ink, paper ?? colors.space] as const,

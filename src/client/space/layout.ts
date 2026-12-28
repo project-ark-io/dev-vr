@@ -20,10 +20,8 @@ export interface Place {
   pitch: number;
 }
 
-/** Rows are spaced by viewing angle, so a near card never hides a far one. */
-export function place(column: number, columns: number, row: number, away: number): Place {
-  const yaw = -(column - (columns - 1) / 2) * columnAngle;
-  const pitch = topAngle - row * rowAngle;
+/** A spot on the sphere around the viewer. Angles are in radians; positive yaw is to the left. */
+export function around(yaw: number, pitch: number, away: number): Place {
   const flat = Math.cos(pitch) * away;
   return {
     x: -Math.sin(yaw) * flat,
@@ -34,14 +32,37 @@ export function place(column: number, columns: number, row: number, away: number
   };
 }
 
-export const headerPlace = (column: number, columns: number): Place =>
-  place(column, columns, -1, distance.ready);
-export const footerPlace = (column: number, columns: number): Place =>
-  place(column, columns, cardsPerPage, distance.ready);
-export const cardPlace = (
-  pullRequest: PullRequest,
-  { column, columns, row }: { column: number; columns: number; row: number },
-): Place => place(column, columns, row, distance[readiness(pullRequest)]);
+/** Rows are spaced by viewing angle, so a near card never hides a far one. */
+const row = (yaw: number, index: number, away: number): Place =>
+  around(yaw, topAngle - index * rowAngle, away);
+
+export const headerPlace = (yaw: number): Place => row(yaw, -1, distance.ready);
+export const footerPlace = (yaw: number): Place => row(yaw, cardsPerPage, distance.ready);
+export const cardPlace = (pullRequest: PullRequest, yaw: number, index: number): Place =>
+  row(yaw, index, distance[readiness(pullRequest)]);
+
+const systemAngle = 17 * degrees;
+const serviceAngle = 15.5 * degrees;
+const serviceRowAngle = 13 * degrees;
+const gap = 3 * degrees;
+
+/** Systems in an arc, alternating high and low so the wires between them stay visible. */
+export function systemPlace(index: number, count: number): Place {
+  const height = count < 3 ? 0 : index % 2 ? -11 : 10;
+  return around(((count - 1) / 2 - index) * systemAngle, height * degrees, 1.7);
+}
+
+/** Services on the left, then one column of pull requests per repo, centered together. */
+export function systemLayout(serviceColumns: number, repoColumns: number) {
+  const between = serviceColumns && repoColumns ? gap : 0;
+  const left = (serviceColumns * serviceAngle + between + repoColumns * columnAngle) / 2;
+  const reposLeft = left - serviceColumns * serviceAngle - between;
+  return {
+    repoYaw: (column: number) => reposLeft - (column + 0.5) * columnAngle,
+    servicePlace: (column: number, index: number, rows: number): Place =>
+      around(left - (column + 0.5) * serviceAngle, ((rows - 1) / 2 - index) * serviceRowAngle, 2),
+  };
+}
 
 export interface Page {
   cards: PullRequest[];

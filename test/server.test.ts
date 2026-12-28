@@ -1,6 +1,7 @@
 import { request, createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { servicesReply } from '../src/model/api.ts';
 import { answer } from '../src/server/api.ts';
 import { createApp, type Fallback } from '../src/server/app.ts';
 import { readOptions } from '../src/server/options.ts';
@@ -74,6 +75,25 @@ describe('api', () => {
     const paths = ['nope/pull-requests', 'storefront/pull-requests/9999', '%E0%A4%A/pull-requests'];
     for (const path of paths) {
       expect((await answer(workspace, `/api/repos/${path}`)).status).toBe(404);
+    }
+  });
+
+  it('still lists other services when one cloud is down or slow', async () => {
+    const [first, second] = workspace.clouds;
+    if (!first || !second) throw new Error('The sample needs two clouds');
+    const down = { ...second.adapter, listServices: () => Promise.reject(new Error('secret')) };
+    const slow = { ...down, listServices: () => new Promise<never>(() => {}) };
+    for (const adapter of [down, slow]) {
+      const listConnections = async () => [];
+      const clouds = [first, { id: second.id, adapter: { ...adapter, listConnections } }];
+      const { status, body } = await answer({ ...workspace, clouds }, '/api/services', 20);
+      const { services, connections, unreachable } = servicesReply.parse(body);
+      expect(status).toBe(200);
+      expect(unreachable).toEqual([second.id]);
+      expect(new Set(services.map((service) => service.cloudId))).toEqual(new Set([first.id]));
+      const ids = services.map((service) => service.id);
+      for (const { from, to } of connections)
+        expect(ids).toEqual(expect.arrayContaining([from, to]));
     }
   });
 
