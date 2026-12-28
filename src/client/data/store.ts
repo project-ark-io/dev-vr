@@ -1,4 +1,9 @@
-import type { PullRequestsReply, ServicesReply, WorkspaceReply } from '../../model/api.ts';
+import type {
+  DeploysReply,
+  PullRequestsReply,
+  ServicesReply,
+  WorkspaceReply,
+} from '../../model/api.ts';
 import type { PullRequestDetail } from '../../model/schema.ts';
 import type { Source } from './source.ts';
 
@@ -9,18 +14,20 @@ export interface OpenPullRequest {
   number: number;
 }
 
-/** Where the viewer is: the map, a system, one of its services, or a pull request. */
+/** Where the viewer is: the map, a system, one of its repos or services, or a pull request. */
 export interface Spot {
   systemId: string | null;
+  repoId: string | null;
   serviceId: string | null;
   pullRequest: OpenPullRequest | null;
 }
 
-export const home: Spot = { systemId: null, serviceId: null, pullRequest: null };
+export const home: Spot = { systemId: null, repoId: null, serviceId: null, pullRequest: null };
 
 export type Change =
   | { kind: 'workspace' }
   | { kind: 'services' }
+  | { kind: 'deploys' }
   | { kind: 'repo'; repoId: string }
   | { kind: 'detail' }
   | { kind: 'open' };
@@ -34,6 +41,7 @@ export class WorkspaceStore {
   readonly pullRequests = new Map<string, Load<PullRequestsReply>>();
   detail: Load<PullRequestDetail> = loading;
   services: Load<ServicesReply> = loading;
+  deploys: Load<DeploysReply> = loading;
   spot: Spot = home;
 
   readonly #source: Source;
@@ -62,6 +70,7 @@ export class WorkspaceStore {
     this.workspace = loading;
     this.pullRequests.clear();
     this.services = loading;
+    this.deploys = loading;
     this.detail = loading;
     this.#tell({ kind: 'workspace' });
     const reply = await settle(this.#source.workspace(signal));
@@ -72,6 +81,7 @@ export class WorkspaceStore {
     if (reply.status !== 'ready') return;
     await Promise.all([
       this.loadServices(),
+      this.loadDeploys(),
       ...reply.value.repos.map((repo) => this.loadRepo(repo.id)),
       this.open ? this.#loadDetail(this.open) : undefined,
     ]);
@@ -85,6 +95,16 @@ export class WorkspaceStore {
     if (signal.aborted || this.#switched(reply)) return;
     this.services = reply;
     this.#tell({ kind: 'services' });
+  }
+
+  async loadDeploys(): Promise<void> {
+    const { signal } = this.#session;
+    this.deploys = loading;
+    this.#tell({ kind: 'deploys' });
+    const reply = await settle(this.#source.deploys(signal));
+    if (signal.aborted || this.#switched(reply)) return;
+    this.deploys = reply;
+    this.#tell({ kind: 'deploys' });
   }
 
   async loadRepo(repoId: string): Promise<void> {
@@ -110,7 +130,10 @@ export class WorkspaceStore {
       open?.repoId === before.pullRequest?.repoId &&
       open?.number === before.pullRequest?.number
     ) {
-      const moved = spot.systemId !== before.systemId || spot.serviceId !== before.serviceId;
+      const moved =
+        spot.systemId !== before.systemId ||
+        spot.serviceId !== before.serviceId ||
+        spot.repoId !== before.repoId;
       if (moved) this.#tell({ kind: 'open' });
       return;
     }

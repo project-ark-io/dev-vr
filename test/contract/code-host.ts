@@ -32,5 +32,11 @@ export function codeHostContract(name: string, open: () => CodeHostAdapter, repo
     it('rejects an unknown repo instead of returning an empty list', async () => {
       await expect(open().listPullRequests('no-such-repo', 1)).rejects.toThrow();
     });
+
+    it('counts waiting commits, and never invents a shipped version', async () => {
+      const at = '2026-01-05T12:00:00Z';
+      expect(await open().countSince(repoId, { commit: null, at })).toBeGreaterThanOrEqual(0);
+      expect(await open().findShipped(repoId, 'no-such-pipeline', at)).toBeNull();
+    });
   });
 }

@@ -13,7 +13,6 @@ export interface SystemParts {
 
 /** Holds what no system claims, so nothing is ever left off the map. Real ids can't contain "_". */
 const leftoverId = '_other';
-const rowsPerColumn = 4;
 
 export function systemsOf(
   { repos, systems }: WorkspaceReply,
@@ -49,7 +48,11 @@ export function systemLinks(systems: SystemParts[], connections: Connection[]): 
 }
 
 /** Puts callers left of what they call. A loop is broken at its first service. */
-export function serviceColumns(services: Service[], connections: Connection[]): Service[][] {
+export function serviceColumns(
+  services: Service[],
+  connections: Connection[],
+  rows: number,
+): Service[][] {
   const columns: Service[][] = [];
   let left = services;
   while (left.length > 0) {
@@ -59,8 +62,8 @@ export function serviceColumns(services: Service[], connections: Connection[]): 
     );
     const free = left.filter((service) => !called.has(service.id));
     const next = free.length ? free : left.slice(0, 1);
-    for (let start = 0; start < next.length; start += rowsPerColumn) {
-      columns.push(next.slice(start, start + rowsPerColumn));
+    for (let start = 0; start < next.length; start += rows) {
+      columns.push(next.slice(start, start + rows));
     }
     left = left.filter((service) => !next.includes(service));
   }

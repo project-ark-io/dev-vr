@@ -1,11 +1,13 @@
 import type { Group } from 'three';
+import type { Repo } from '../model/schema.ts';
 import { readAddress, writeAddress } from './address.ts';
-import { home, type Change, type WorkspaceStore } from './data/store.ts';
+import { home, type Change, type Spot, type WorkspaceStore } from './data/store.ts';
 import { systemsOf, type SystemParts } from './data/systems.ts';
 import { DetailPanel } from './panels/detail.ts';
 import type { Panel } from './panels/panel.ts';
 import { createServicePanel, describeService, type ServiceDetail } from './panels/service.ts';
 import { createMessage, createToolbar } from './panels/toolbar.ts';
+import { RepoView } from './space/repo-view.ts';
 import { eyeHeight } from './space/layout.ts';
 import { SystemMap } from './space/system-map.ts';
 import { SystemView } from './space/system-view.ts';
@@ -19,6 +21,7 @@ export class App {
   readonly detail: DetailPanel;
   readonly #map: SystemMap;
   readonly #system: SystemView;
+  readonly #repo: RepoView;
   readonly #store: WorkspaceStore;
   readonly #space: Group;
   readonly #announce: (text: string) => void;
@@ -32,8 +35,10 @@ export class App {
     this.#space = space;
     this.#announce = announce;
     const textScale = () => this.#scale;
-    this.#map = new SystemMap(store, textScale, (systemId) => void store.go({ ...home, systemId }));
-    this.#system = new SystemView(store, textScale);
+    const go = (spot: Partial<Spot>) => void store.go({ ...home, ...spot });
+    this.#map = new SystemMap(store, textScale, go);
+    this.#system = new SystemView(store, textScale, go);
+    this.#repo = new RepoView(store, textScale);
     this.detail = new DetailPanel({
       close: () => this.close(),
       retry: () => void store.retryDetail(),
@@ -55,9 +60,15 @@ export class App {
 
   /** What the arrow keys move around, or null while something is open in front of it. */
   get view(): View | null {
-    const { systemId, serviceId, pullRequest } = this.#store.spot;
+    const { systemId, repoId, serviceId, pullRequest } = this.#store.spot;
     if (serviceId || pullRequest) return null;
+    if (repoId) return this.#repo;
     return systemId ? this.#system : this.#map;
+  }
+
+  get #repos(): Repo[] {
+    const { workspace } = this.#store;
+    return workspace.status === 'ready' ? workspace.value.repos : [];
   }
 
   get #scale(): number {
@@ -82,14 +93,14 @@ export class App {
     }
   }
 
-  /** Goes back one step: from a pull request or service to its system, then to the map. */
+  /** Goes back one step: from a pull request to its repo, then its system, then the map. */
   close(): void {
-    const { systemId, serviceId, pullRequest } = this.#store.spot;
+    const { systemId, repoId, serviceId, pullRequest } = this.#store.spot;
     if (pullRequest) {
       const holds = ({ repos }: SystemParts) => repos.some(({ id }) => id === pullRequest.repoId);
       const owner = systemId ?? this.#systems.find(holds)?.id ?? null;
-      void this.#store.go({ ...home, systemId: owner });
-    } else if (serviceId) void this.#store.go({ ...home, systemId });
+      void this.#store.go({ ...home, systemId: owner, repoId: pullRequest.repoId });
+    } else if (serviceId || repoId) void this.#store.go({ ...home, systemId });
     else void this.#store.go(home);
   }
 
@@ -97,22 +108,23 @@ export class App {
     this.#textSize = Math.max(0, Math.min(textScales.length - 1, this.#textSize + step));
     this.#map.redraw();
     this.#system.redraw();
+    this.#repo.redraw();
     this.detail.setTextScale(this.#scale);
     this.#showService();
     this.#announce(`Text size ${this.#textSize + 1} of ${textScales.length}`);
   }
 
   #update(change: Change): void {
-    if (change.kind === 'workspace' || change.kind === 'services') {
+    if (change.kind !== 'repo' && change.kind !== 'open' && change.kind !== 'detail') {
       const { workspace, services } = this.#store;
       this.#systems = workspace.status === 'ready' ? systemsOf(workspace.value, services) : [];
       this.#map.rebuild(this.#systems);
-      this.#system.forget();
       if (change.kind === 'workspace') this.#showMessage();
       this.#showSpot();
     }
     if (change.kind === 'repo') {
-      this.#system.updateRepo(change.repoId);
+      this.#repo.updateRepo(change.repoId);
+      this.#system.redraw();
       this.#map.redraw();
     }
     if (change.kind === 'open') {
@@ -134,8 +146,13 @@ export class App {
     const loaded = workspace.status === 'ready' && services.status !== 'loading';
     if (spot.systemId && !system && loaded) return void this.#store.go({ ...spot, systemId: null });
     if (system) this.#system.show(system);
+    const repo = this.#repos.find(({ id }) => id === spot.repoId);
+    if (spot.repoId && !repo && workspace.status === 'ready') {
+      return void this.#store.go({ ...spot, repoId: null });
+    }
+    if (repo) this.#repo.show(repo);
     const { view } = this;
-    for (const item of [this.#map, this.#system]) {
+    for (const item of [this.#map, this.#system, this.#repo]) {
       if (item === view) this.#space.add(item.group);
       else item.group.removeFromParent();
     }
@@ -151,7 +168,13 @@ export class App {
     const { services, spot, open } = this.#store;
     if (services.status !== 'ready' || open) return null;
     const service = services.value.services.find(({ id }) => id === spot.serviceId);
-    return service ? { ...services.value, service } : null;
+    if (!service) return null;
+    const links = this.#store.deploys.status === 'ready' ? this.#store.deploys.value.deploys : [];
+    const shipped = links.flatMap((deploy) => {
+      const repo = this.#repos.find(({ id }) => id === deploy.repoId);
+      return repo && deploy.serviceId === service.id ? [{ repo, deploy }] : [];
+    });
+    return { ...services.value, service, shipped };
   }
 
   #showService(): void {
@@ -162,6 +185,7 @@ export class App {
     if (detail) {
       const actions = {
         close: () => this.close(),
+        openRepo: (repoId: string) => void this.#store.go({ ...spot, serviceId: null, repoId }),
         open: (serviceId: string) => {
           const owner = this.#systems.find((system) =>
             system.services.some(({ id }) => id === serviceId),
@@ -200,6 +224,7 @@ export class App {
     if (open) return;
     const service = this.#serviceDetail();
     if (service) return this.#announce(describeService(service));
+    if (spot.repoId) return this.#announce(this.#repo.describe());
     const system = this.#systems.find(({ id }) => id === spot.systemId);
     this.#announce(system ? `Inside ${system.name}` : 'Map of systems');
   }

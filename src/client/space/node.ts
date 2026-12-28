@@ -1,50 +1,58 @@
 import { Vector3 } from 'three';
+import type { Health } from '../data/systems.ts';
 import { drawCorners, drawHealth, drawText } from '../panels/draw.ts';
 import { Panel } from '../panels/panel.ts';
-import { colors, healthColors } from '../panels/theme.ts';
-import type { Health } from '../data/systems.ts';
+import { colors } from '../panels/theme.ts';
 import type { Place } from './layout.ts';
 import { Shape, type ShapeKind } from './shapes.ts';
 
 export interface NodeLabel {
   name: string;
-  /** Shown under the name, with the health mark on the first line. */
+  /** Shown under the name. The first is in `color`, after the health mark if there is one. */
   lines: string[];
+  color: string;
   health: Health | null;
 }
 
 export interface NodeOptions {
   kind: ShapeKind;
-  width: number;
-  health: Health | null;
+  small: boolean;
+  /** The shape's color, when it should stand out. */
+  tone?: string | undefined;
   label: () => NodeLabel;
   isFocused: () => boolean;
   textScale: () => number;
   press: () => void;
 }
 
-const pixelsPerMetre = 1000;
-const shapeSpace = 0.29;
-const labelSpace = 0.18;
+/** Metres, except `text`, which is relative. */
+const sizes = {
+  full: { width: 0.5, shapeSpace: 0.29, labelSpace: 0.18, shape: 1, text: 1 },
+  small: { width: 0.38, shapeSpace: 0.19, labelSpace: 0.13, shape: 0.62, text: 0.74 },
+};
+const pixelsPerMetre = 1100;
 
 /** Something you can open: a wireframe shape floating over its name. */
 export class Node {
   readonly panel: Panel;
   readonly shape: Shape;
+  readonly #size: (typeof sizes)['full'];
 
   constructor(options: NodeOptions) {
-    const { kind, width, health } = options;
-    const height = shapeSpace + labelSpace;
-    const troubled = health === 'degraded' || health === 'down';
-    this.shape = new Shape(kind, troubled ? healthColors[health] : colors.line);
-    this.shape.group.position.set(0, height / 2 - shapeSpace / 2, 0.12);
+    const size = sizes[options.small ? 'small' : 'full'];
+    this.#size = size;
+    const height = size.shapeSpace + size.labelSpace;
+    const width = options.kind === 'system' ? size.width + 0.12 : size.width;
+    this.shape = new Shape(options.kind, options.tone);
+    this.shape.group.scale.setScalar(size.shape);
+    this.shape.group.position.set(0, height / 2 - size.shapeSpace / 2, 0.12);
     this.panel = new Panel({ width, height, pixelsPerMetre }, (context, hovered) => {
       const { canvas } = context;
       const box = { x: 0, y: 0, width: canvas.width, height: canvas.height };
       const active = hovered !== null || options.isFocused();
       this.shape.highlight(active);
       if (active) drawCorners(context, box, options.isFocused() ? colors.focus : colors.line);
-      this.#drawLabel(context, options.label(), options.textScale());
+      this.#drawLabel(context, options.label(), options.textScale() * size.text);
       return [{ id: 'node', ...box, press: options.press }];
     });
     this.panel.mesh.add(this.shape.group);
@@ -62,6 +70,16 @@ export class Node {
     return this.shape.group.position.clone().applyMatrix4(this.panel.mesh.matrix);
   }
 
+  /** How far from the center a wire going this way starts, so it never crosses the name below. */
+  gap(direction: Vector3): number {
+    const { shape, shapeSpace, labelSpace, width } = this.#size;
+    const around = 0.155 * shape;
+    if (direction.y > -0.25) return around;
+    const sideways = Math.hypot(direction.x, direction.z);
+    const below = (shapeSpace / 2 + labelSpace) / -direction.y;
+    return Math.max(around, Math.min(below, (width * 0.45) / sideways));
+  }
+
   animate(seconds: number): void {
     this.shape.group.rotation.y = 0.5 + seconds * 0.35;
   }
@@ -73,16 +91,19 @@ export class Node {
 
   #drawLabel(context: CanvasRenderingContext2D, label: NodeLabel, scale: number): void {
     const { width } = context.canvas;
+    const { shapeSpace, text: small } = this.#size;
     const top = shapeSpace * pixelsPerMetre;
-    const line = { x: width / 2, width: width - 24, align: 'center' as const };
-    drawText(context, label.name, { ...line, y: top + 28, size: 44 * scale });
+    const line = { x: width / 2, width: width - 16, align: 'center' as const };
+    drawText(context, label.name, { ...line, y: top + 30 * small, size: 46 * scale });
     label.lines.forEach((text, index) => {
-      const y = top + 84 + index * 48;
-      const color = index === 0 && label.health ? healthColors[label.health] : colors.quiet;
-      drawText(context, text, { ...line, y, size: 33 * scale, width: width - 70, color });
+      const y = top + (90 + index * 52) * small;
+      const mark = index === 0 && label.health ? 60 * small : 0;
+      const color = index === 0 ? label.color : colors.quiet;
+      drawText(context, text, { ...line, y, size: 35 * scale, width: line.width - mark, color });
       if (index > 0 || !label.health) return;
-      const half = Math.min(context.measureText(text).width, width - 70) / 2;
-      drawHealth(context, label.health, { x: width / 2 - half - 20, y, radius: 12 });
+      const half = Math.min(context.measureText(text).width, line.width - mark) / 2;
+      const x = width / 2 - half - 22 * small;
+      drawHealth(context, label.health, { x, y, radius: 13 * small });
     });
   }
 }

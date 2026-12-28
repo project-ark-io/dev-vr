@@ -2,9 +2,9 @@
 
 A VR space for developers: see the pull requests about to merge, the agents working on them, and the systems each change affects.
 
-![A made-up workspace as a map: glowing wireframe systems, wired to the ones they talk to](docs/space.png)
+![A made-up workspace as a map: glowing wireframe systems, with the repos that ship to each one underneath](docs/space.png)
 
-**Status: early development.** You can explore made-up systems in VR: open one to see its services and pull requests, then read a diff. It can't show real repos yet, and it hasn't been tried on a real headset.
+**Status: early development.** You can explore systems in VR: see which repos ship to which services, what is waiting to ship, and read a pull request's diff. It reads GitHub and Google Cloud; AWS, agents and terminals are not built yet. It hasn't been tried on a real headset.
 
 ## Set up
 
@@ -49,13 +49,22 @@ Nothing is deployed; the app runs on your own computer.
 npm start -- --workspace /path/to/private/folder
 ```
 
-The folder needs a `workspace.json`; copy [the sample](samples/workspace/workspace.json) to start. Its `systems` list says which repos and service groups belong together; anything left out appears under "Everything else". Keep it outside this repo. Only sample adapters exist so far, so it can't show real repos yet.
+The folder needs a `workspace.json`; copy [the sample](samples/workspace/workspace.json) to start. Its `systems` list says which repos and service groups belong together; anything left out appears under "Everything else". Keep it outside this repo.
+
+It can use these sources, which only ever read:
+
+| Adapter        | Reads                                                                       | Signs in with |
+| -------------- | --------------------------------------------------------------------------- | ------------- |
+| `github`       | Pull requests, workflow runs, commits                                       | `gh`          |
+| `google-cloud` | Cloud Run, functions, App Engine, Hosting, Firestore, names of file storage | `gcloud`      |
+
+Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.
 
 Add other names that must stay private to a `private-names.txt` beside it, one per line. Pushes from this checkout are then blocked if a commit contains any of them. See [the decision](docs/adr/0001-private-workspaces.md).
 
 ## How it will work
 
-- **Systems as a map.** Each system is a node. Open it to see its services, how they connect, and its pull requests.
+- **Systems as a map.** Each system is a node, with its repos underneath. Open it to see which services each repo ships to, and how they connect.
 - **Pull requests first.** Browse what's open, see checks, reviews and conflicts, and read the diff.
 - **Agents beside them.** See which coding agent is on which branch, and which is waiting for you.
 - **Systems for context.** See which services a change affects, and whether merged work is live.

@@ -56,8 +56,23 @@ export class SampleCodeHost implements CodeHostAdapter {
     };
   }
 
-  #pullRequests(repoId: string): PullRequest[] {
+  async findShipped(repoId: string, pipeline: string, at: string): Promise<string | null> {
+    if (pipeline !== 'release') return null;
+    return `${this.#indexOf(repoId)}`.padStart(2, '0') + at.replace(/\D/g, '').slice(2, 12);
+  }
+
+  async countSince(repoId: string): Promise<number> {
+    return [3, 0, 1, 12, 0][this.#indexOf(repoId)] ?? 0;
+  }
+
+  #indexOf(repoId: string): number {
     const index = this.#settings.repos.findIndex((repo) => repo.id === repoId);
+    if (index < 0) throw new Error('Unknown repo');
+    return index;
+  }
+
+  #pullRequests(repoId: string): PullRequest[] {
+    const index = this.#indexOf(repoId);
     const repo = this.#settings.repos[index];
     if (!repo) throw new Error('Unknown repo');
     if (repo.unreachable) throw new Error('Sample repo is set to be unreachable');

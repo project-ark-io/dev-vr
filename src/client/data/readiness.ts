@@ -14,8 +14,9 @@ export function readiness(pullRequest: PullRequest): Readiness {
   if (merge === 'conflicts' || checks === 'failing' || review === 'changes-requested') {
     return 'needs-work';
   }
+  const reviewed = review === 'approved' || review === 'not-required';
   const checked = checks === 'passing' || checks === 'none';
-  return !draft && checked && review === 'approved' && merge === 'clean' ? 'ready' : 'waiting';
+  return !draft && checked && reviewed && merge === 'clean' ? 'ready' : 'waiting';
 }
 
 /** Ready ones first, then the most recently updated. */
@@ -36,6 +37,7 @@ const reviewText = {
   approved: 'Approved',
   'changes-requested': 'Changes requested',
   waiting: 'Needs review',
+  'not-required': 'No review needed',
 };
 const mergeText = { clean: null, conflicts: 'Conflicts', unknown: 'Merge state unknown' };
 

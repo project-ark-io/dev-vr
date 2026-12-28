@@ -1,0 +1,95 @@
+import type { Repo, Service } from '../../model/schema.ts';
+import type { WorkspaceStore } from '../data/store.ts';
+import { deploysOf, shippingText, worstShipping } from '../data/shipping.ts';
+import { healthLabels, healthText, pullRequestText, worstHealth } from '../data/systems.ts';
+import type { SystemParts } from '../data/systems.ts';
+import { healthColors, shippingColors } from '../panels/theme.ts';
+import { safeLine } from '../text/safe.ts';
+import type { GraphItem } from './graph.ts';
+import type { Place } from './layout.ts';
+
+export const kindLabels: Record<Service['kind'], string> = {
+  compute: 'Server',
+  function: 'Function',
+  database: 'Database',
+  queue: 'Queue',
+  storage: 'File storage',
+  website: 'Website',
+  other: 'Other service',
+};
+
+export const repoItemId = (repoId: string) => `repo ${repoId}`;
+export const serviceItemId = (serviceId: string) => `service ${serviceId}`;
+
+export function repoItem(
+  repo: Repo,
+  store: WorkspaceStore,
+  { place, small, press }: { place: Place; small: boolean; press: () => void },
+): GraphItem {
+  const pulls = () => pullRequestText([repo], store.pullRequests);
+  const shipped = () => shippingText(store.deploys, repo.id);
+  return {
+    id: repoItemId(repo.id),
+    kind: 'repo',
+    small,
+    place,
+    press,
+    label: () => ({
+      name: safeLine(repo.name),
+      lines: [shipped(), pulls()],
+      color: shippingColors[worstShipping(deploysOf(store.deploys, repo.id))],
+      health: null,
+    }),
+    describe: () => `${repo.name}. Repo. ${shipped()}. ${pulls()}`,
+  };
+}
+
+export function serviceItem(
+  service: Service,
+  { place, small, press }: { place: Place; small: boolean; press: () => void },
+): GraphItem {
+  const { id, name, kind, health, parts } = service;
+  const what = parts.length ? `${kindLabels[kind]} ×${parts.length}` : kindLabels[kind];
+  const lines = [healthLabels[health], what];
+  return {
+    id: serviceItemId(id),
+    kind,
+    small,
+    place,
+    press,
+    tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
+    label: () => ({ name: safeLine(name), lines, color: healthColors[health], health }),
+    describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}`,
+  };
+}
+
+export function systemItem(
+  system: SystemParts,
+  store: WorkspaceStore,
+  { place, press }: { place: Place; press: () => void },
+): GraphItem {
+  const health = worstHealth(system.services);
+  const facts = () => {
+    const { status } = store.services;
+    const loading = status === 'loading' ? 'Loading services…' : "Couldn't load services";
+    return [
+      status === 'ready' ? healthText(system.services) : loading,
+      pullRequestText(system.repos, store.pullRequests),
+    ];
+  };
+  return {
+    id: `system ${system.id}`,
+    kind: 'system',
+    small: false,
+    place,
+    press,
+    tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
+    label: () => ({
+      name: safeLine(system.name),
+      lines: facts(),
+      color: healthColors[health ?? 'unknown'],
+      health,
+    }),
+    describe: () => `${system.name}. System. ${facts().join('. ')}`,
+  };
+}

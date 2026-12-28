@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sampleFiles, samplePullRequest } from '../src/adapters/sample/content.ts';
 import { Reader } from '../src/client/panels/reader.ts';
-import { cardsPerPage, pageOf, systemLayout, systemPlace } from '../src/client/space/layout.ts';
+import { nearest } from '../src/client/space/graph.ts';
+import { cardsPerPage, mapLayout, pageOf, systemLayout } from '../src/client/space/layout.ts';
 import { fileLines, toRows } from '../src/client/text/rows.ts';
 import { safeLine, safeLines } from '../src/client/text/safe.ts';
 import { shorten, wrap } from '../src/client/text/wrap.ts';
@@ -101,17 +102,33 @@ describe('layout', () => {
     expect(pageOf([], 0)).toEqual({ cards: [], page: 0, pages: 1 });
   });
 
-  it('spreads systems evenly from left to right', () => {
-    expect(systemPlace(0, 3).x).toBeLessThan(0);
-    expect(systemPlace(1, 3).x).toBeCloseTo(0);
-    expect(systemPlace(2, 3).x).toBeCloseTo(-systemPlace(0, 3).x);
+  it('spreads systems from left to right, with repos in rows underneath', () => {
+    const [left, right] = mapLayout([6, 6]);
+    expect(left?.system.x).toBeCloseTo(-(right?.system.x ?? 0));
+    const rows = [0, 3, 4].map((index) => left?.repo(index).pitch ?? 0);
+    expect(rows[0]).toBe(rows[1]);
+    expect(rows[2]).toBeLessThan(rows[0] ?? 0);
+    expect(rows[0]).toBeLessThan(left?.system.pitch ?? 0);
   });
 
-  it('puts services left of pull requests, centered together', () => {
-    const { servicePlace, repoYaw } = systemLayout(2, 1);
-    expect(servicePlace(0, 0, 1).yaw).toBeGreaterThan(servicePlace(1, 0, 1).yaw);
-    expect(servicePlace(1, 0, 1).yaw).toBeGreaterThan(repoYaw(0));
-    expect(systemLayout(0, 1).repoYaw(0)).toBeCloseTo(0);
-    expect(systemLayout(1, 0).servicePlace(0, 0, 1).yaw).toBeCloseTo(0);
+  it('puts repos left of services, and makes room when there are many', () => {
+    const { repo, service, small } = systemLayout(2, () => [1, 1]);
+    expect(small).toBe(false);
+    expect(repo(0).yaw).toBeGreaterThan(service(0, 0).yaw);
+    expect(service(0, 0).yaw).toBeGreaterThan(service(1, 0).yaw);
+    const many = systemLayout(11, () => [5, 5]);
+    expect(many.small).toBe(true);
+    // The ones that ship come first, so they sit next to the services.
+    expect(many.repo(10).yaw).toBeGreaterThan(many.repo(0).yaw);
+    expect(systemLayout(0, () => [1]).service(0, 0).yaw).toBeCloseTo(0);
+  });
+
+  it('moves the focus to what is straight ahead, and stops at the edge', () => {
+    const at = (yaw: number, pitch: number) => ({ place: { yaw, pitch } });
+    const [middle, right, corner] = [at(0, 0), at(-0.4, 0), at(-0.3, 0.3)];
+    const all = [middle, right, corner];
+    expect(nearest(all, middle, { columns: 1, rows: 0 })).toBe(right);
+    expect(nearest(all, right, { columns: 1, rows: 0 })).toBeNull();
+    expect(nearest(all, right, { columns: 0, rows: -1 })).toBe(corner);
   });
 });

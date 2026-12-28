@@ -1,3 +1,5 @@
+import { GitHub } from '../adapters/github/code-host.ts';
+import { GoogleCloud } from '../adapters/google-cloud/cloud.ts';
 import { SampleCloud } from '../adapters/sample/cloud.ts';
 import { SampleCodeHost } from '../adapters/sample/code-host.ts';
 import type { CloudAdapter, CodeHostAdapter } from '../model/adapters.ts';
@@ -11,14 +13,17 @@ export interface Workspace {
   clouds: { id: string; adapter: CloudAdapter }[];
   systems: System[];
   connections: Connection[];
+  ships: WorkspaceConfig['ships'];
 }
 
 const codeHosts: Record<string, (settings: unknown) => CodeHostAdapter> = {
   sample: (settings) => SampleCodeHost.fromSettings(settings),
+  github: (settings) => GitHub.fromSettings(settings),
 };
 
 const clouds: Record<string, (id: string, settings: unknown) => CloudAdapter> = {
   sample: (id, settings) => SampleCloud.fromSettings(id, settings),
+  'google-cloud': (id, settings) => GoogleCloud.fromSettings(id, settings),
 };
 
 function pick<T>(adapters: Record<string, T>, name: string, kind: string): T {
@@ -39,5 +44,6 @@ export function openWorkspace(config: WorkspaceConfig): Workspace {
     })),
     systems: config.systems,
     connections: config.connections,
+    ships: config.ships,
   };
 }

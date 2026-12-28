@@ -1,121 +1,115 @@
 import { Group } from 'three';
-import type { WorkspaceStore } from '../data/store.ts';
-import { healthText, pullRequestText, type SystemParts } from '../data/systems.ts';
+import { shippersFirst, shippingOf } from '../data/shipping.ts';
+import type { Spot, WorkspaceStore } from '../data/store.ts';
+import { healthText, serviceColumns, type SystemParts } from '../data/systems.ts';
 import type { Panel } from '../panels/panel.ts';
+import { colors, shippingColors } from '../panels/theme.ts';
 import { createTitle } from '../panels/toolbar.ts';
 import { safeLine } from '../text/safe.ts';
-import { Columns } from './columns.ts';
+import { Graph, type GraphWire } from './graph.ts';
+import { repoItem, repoItemId, serviceItem, serviceItemId } from './items.ts';
 import { around, systemLayout, type Place } from './layout.ts';
-import { ServiceNodes } from './service-nodes.ts';
 import { cloudProblem } from './system-map.ts';
 import type { View } from './view.ts';
 
-/** Inside one system: its services wired together, beside the pull requests of its repos. */
+type Go = (spot: Partial<Spot>) => void;
+
+/** Inside one system: its repos on the left, wired to the services each one ships to. */
 export class SystemView implements View {
   readonly group = new Group();
   readonly #store: WorkspaceStore;
-  readonly #columns: Columns;
-  readonly #services: ServiceNodes;
+  readonly #go: Go;
+  readonly #graph: Graph;
   readonly #title: Panel;
   #system: SystemParts | null = null;
 
-  constructor(store: WorkspaceStore, textScale: () => number) {
+  constructor(store: WorkspaceStore, textScale: () => number, go: Go) {
     this.#store = store;
-    this.#columns = new Columns(this.group, store, textScale);
-    this.#services = new ServiceNodes(
-      textScale,
-      (serviceId) => void store.go({ ...store.spot, serviceId }),
-    );
+    this.#go = go;
+    this.#graph = new Graph(textScale);
     this.#title = createTitle(() => this.#heading());
-    this.#title.moveTo(around(0, 0.46, 1.9));
-    this.group.add(this.#services.group, this.#title.mesh);
+    this.#title.moveTo(around(0, 0.49, 1.9));
+    this.group.add(this.#graph.group, this.#title.mesh);
   }
 
-  /** Keeps the focus and pages when it is the same system with newer services. */
   show(system: SystemParts): void {
-    const same = this.#system?.id === system.id;
+    if (this.#system?.id !== system.id) this.#graph.leave();
     this.#system = system;
-    const { services } = this.#store;
+    const { services, deploys } = this.#store;
     const connections = services.status === 'ready' ? services.value.connections : [];
-    if (!same) this.#services.leave();
-    this.#services.rebuild(system.services, connections, (columns) => {
-      const layout = systemLayout(columns, system.repos.length);
-      this.#columns.rebuild(system.repos, layout.repoYaw);
-      return layout.servicePlace;
+    const links = deploys.status === 'ready' ? deploys.value.deploys : [];
+    const order = new Map(links.map(({ serviceId }, index) => [serviceId, index]));
+    // Services line up with the repos that ship to them, so fewer wires cross.
+    const sorted = system.services.toSorted(
+      (a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) || 0,
+    );
+    const shipsFirst = shippersFirst(system.repos, deploys);
+    const layout = systemLayout(shipsFirst.length, (rows) =>
+      serviceColumns(sorted, connections, rows).map((column) => column.length),
+    );
+    const { small, rows } = layout;
+    const { id: systemId } = system;
+    const repoItems = shipsFirst.map((repo, index) =>
+      repoItem(repo, this.#store, {
+        place: layout.repo(index),
+        small,
+        press: () => this.#go({ systemId, repoId: repo.id }),
+      }),
+    );
+    const serviceItems = serviceColumns(sorted, connections, rows).flatMap((column, at) =>
+      column.map((service, row) =>
+        serviceItem(service, {
+          place: layout.service(at, row),
+          small,
+          press: () => this.#go({ systemId, serviceId: service.id }),
+        }),
+      ),
+    );
+    const calls = connections.map(({ from, to }) => ({
+      from: serviceItemId(from),
+      to: serviceItemId(to),
+      color: colors.dim,
+    }));
+    const shipping = links.map((deploy): GraphWire => {
+      const state = shippingOf(deploy);
+      return {
+        from: repoItemId(deploy.repoId),
+        to: serviceItemId(deploy.serviceId),
+        color: shippingColors[state],
+        moving: state === 'waiting',
+      };
     });
-    this.#title.redraw();
-  }
-
-  forget(): void {
-    this.#system = null;
-  }
-
-  updateRepo(repoId: string): void {
-    this.#columns.rebuildRepo(repoId);
+    this.#graph.rebuild([...repoItems, ...serviceItems], [...calls, ...shipping]);
     this.#title.redraw();
   }
 
   move(columns: number, rows: number): string | null {
-    const services = this.#services;
-    if (!services.focused && !this.#columns.focus) {
-      if (!services.enter('left')) return this.#toColumns(1);
-    } else if (services.focused) {
-      if (!services.move(columns, rows)) return this.#toColumns(columns);
-    } else {
-      const before = this.#columns.focus?.column ?? 0;
-      this.#columns.moveFocus(columns, rows);
-      const after = this.#columns.focus?.column ?? 0;
-      const wrapped = columns > 0 ? after <= before : columns < 0 && after >= before;
-      if (wrapped && services.enter(columns > 0 ? 'left' : 'right')) this.#columns.leave();
-    }
-    return this.#describe();
+    return this.#graph.move(columns, rows);
   }
 
   open(): boolean {
-    const { focused } = this.#services;
-    if (focused) {
-      void this.#store.go({ ...this.#store.spot, serviceId: focused.id });
-      return true;
-    }
-    const card = this.#columns.focused;
-    if (card) void this.#store.show({ repoId: card.repoId, number: card.number });
-    return card !== null;
+    return this.#graph.open();
   }
 
   focusedPlace(): Place | null {
-    return this.#services.focusedPlace() ?? this.#columns.focusedPlace();
+    return this.#graph.focused?.place ?? null;
   }
 
   animate(seconds: number): void {
-    this.#services.animate(seconds);
+    this.#graph.animate(seconds);
   }
 
   redraw(): void {
-    this.#columns.redraw();
-    this.#services.redraw();
+    this.#graph.redraw();
     this.#title.redraw();
-  }
-
-  /** From the services to the nearest pull requests, or around to the other end without any. */
-  #toColumns(direction: number): string | null {
-    const { focused } = this.#services;
-    this.#services.leave();
-    if (!this.#columns.enter(direction < 0 ? 'right' : 'left') && focused) {
-      this.#services.enter(direction < 0 ? 'right' : 'left');
-    }
-    return this.#describe();
-  }
-
-  #describe(): string | null {
-    return this.#services.describe() || this.#columns.describe() || null;
   }
 
   #heading(): { name: string; facts: string } {
     if (!this.#system) return { name: '', facts: '' };
     const { name, services, repos } = this.#system;
-    const health =
-      this.#store.services.status === 'loading' ? 'Loading services…' : healthText(services);
-    const facts = `${health} · ${pullRequestText(repos, this.#store.pullRequests)}`;
+    const loading = this.#store.services.status === 'loading';
+    const health = loading ? 'Loading services…' : healthText(services);
+    const facts = `${repos.length} ${repos.length === 1 ? 'repo' : 'repos'} · ${health}`;
     return { name: safeLine(name), facts: cloudProblem(this.#store) ?? facts };
   }
 }
