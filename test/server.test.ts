@@ -2,7 +2,8 @@ import { request, createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { answer } from '../src/server/api.ts';
-import { createApp } from '../src/server/app.ts';
+import { createApp, type Fallback } from '../src/server/app.ts';
+import { readOptions } from '../src/server/options.ts';
 import { loadWorkspace } from '../src/workspace/config.ts';
 import { openWorkspace } from '../src/workspace/open.ts';
 
@@ -10,7 +11,8 @@ const workspace = openWorkspace(await loadWorkspace('samples/workspace'));
 let server: Server;
 
 beforeAll(async () => {
-  server = createServer(createApp(workspace, (_request, response) => response.end('page')));
+  const pages: Fallback = (_request, response) => response.end('page');
+  server = createServer(createApp(workspace, pages, 'vr.lab.example.com'));
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 });
 afterAll(() => server.close());
@@ -39,6 +41,21 @@ describe('local server', () => {
   it('refuses a request sent by a page on another site', async () => {
     const headers = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' };
     expect(await status('/api/workspace', headers)).toBe(403);
+  });
+
+  it('answers its gateway address only for someone who is signed in', async () => {
+    const user = { 'x-gateway-user': 'owner@example.com' };
+    expect(await status('/api/workspace', { host: 'vr.lab.example.com', ...user })).toBe(200);
+    expect(await status('/api/workspace', { host: 'vr.lab.example.com' })).toBe(403);
+    expect(await status('/api/workspace', { host: 'other.lab.example.com', ...user })).toBe(403);
+  });
+
+  it('takes one exact address, and none by default', () => {
+    expect(readOptions([]).address).toBeNull();
+    expect(readOptions(['--address', 'vr.lab.example.com']).address).toBe('vr.lab.example.com');
+    for (const address of ['*.example.com', '.example.com', 'vr', 'https://vr.example.com']) {
+      expect(() => readOptions(['--address', address])).toThrow('--address');
+    }
   });
 
   it('refuses anything but reads', async () => {

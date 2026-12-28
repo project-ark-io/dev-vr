@@ -10,15 +10,16 @@ import { builtPages, devPages } from './pages.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 async function start(): Promise<void> {
-  const { workspaceFolder, port, dev } = readOptions(process.argv.slice(2));
+  const { workspaceFolder, port, dev, address } = readOptions(process.argv.slice(2));
   if (workspaceFolder) await protectWorkspace(root, workspaceFolder);
   const config = await loadWorkspace(workspaceFolder ?? `${root}samples/workspace`);
   const server = createServer();
-  const pages = dev ? await devPages(root, server) : await readBuild();
-  server.on('request', createApp(openWorkspace(config), pages));
+  const pages = dev ? await devPages(root, server, address) : await readBuild();
+  server.on('request', createApp(openWorkspace(config), pages, address));
   server.on('error', (error) => fail(`Could not start on port ${port}: ${error.message}`));
   server.listen(port, '127.0.0.1', () => {
     console.log(`Dev VR is showing "${config.name}" at http://localhost:${port}`);
+    if (address) console.log(`It also answers signed-in people at https://${address}`);
   });
 }
 
