@@ -39,11 +39,19 @@ export async function builtPages(folder: string): Promise<Fallback> {
 }
 
 /** Development pages, reloaded as files change. */
-export async function devPages(root: string, reloads: Server): Promise<Fallback> {
+export async function devPages(
+  root: string,
+  reloads: Server,
+  address: string | null,
+): Promise<Fallback> {
   const { createServer } = await import('vite');
   const vite = await createServer({
     root,
-    server: { middlewareMode: true, hmr: { server: reloads } },
+    server: {
+      middlewareMode: true,
+      hmr: { server: reloads },
+      allowedHosts: address ? [address] : [],
+    },
   });
   return (request, response) => vite.middlewares(request, response);
 }

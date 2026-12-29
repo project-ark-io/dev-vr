@@ -17,7 +17,24 @@ npm run dev
 
 Open http://localhost:5180. You can use it with a mouse and keyboard, or choose **Enter VR with a pretend headset** to move emulated hands and controllers. You need no accounts.
 
-`npm start` runs the built version, without the pretend headset. A real headset can't connect yet, because the server only answers this computer until there is a login.
+`npm start` runs the built version, without the pretend headset. The server only answers this computer unless you give it one more address.
+
+## Use a real headset
+
+A headset needs an HTTPS address, and the app has no login of its own. Put it behind a gateway that:
+
+- signs people in, and replaces any `X-Gateway-User` header with the signed-in person's email
+- sends requests for one address to port 5180 on this computer
+
+Then start it with that address and open it in the headset's browser:
+
+```sh
+npm start -- --address vr.lab.example.com
+```
+
+`dev-gateway.json` holds the name and port for the maintainers' own gateway.
+
+## Check your changes
 
 | Check                              | Command              |
 | ---------------------------------- | -------------------- |
