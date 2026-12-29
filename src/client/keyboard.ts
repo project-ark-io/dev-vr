@@ -30,7 +30,8 @@ export function connectKeyboard(
     ArrowUp: () => move(0, -1),
     ArrowDown: () => move(0, 1),
     Enter: () => {
-      if (app.view?.open()) stage.look(0, 0);
+      if (store.spot.terminals?.id) app.type();
+      else if (app.view?.open()) stage.look(0, 0);
     },
     Escape: back,
   };

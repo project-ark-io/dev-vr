@@ -4,17 +4,19 @@ import { colors } from './theme.ts';
 
 export interface ToolbarActions {
   map: () => void;
+  terminals: () => void;
   smaller: () => void;
   larger: () => void;
   reload: () => void;
 }
 
 export function createToolbar(actions: ToolbarActions): Panel {
-  const size = { width: 1, height: 0.1, pixelsPerMetre: 1100 };
+  const size = { width: 1.2, height: 0.1, pixelsPerMetre: 1100 };
   return new Panel(size, (context, hovered) => {
     const { width, height } = context.canvas;
     const buttons: Pick<Button, 'id' | 'label' | 'press'>[] = [
       { id: 'map', label: 'Map', press: actions.map },
+      { id: 'terminals', label: 'Terminals', press: actions.terminals },
       { id: 'smaller', label: 'Smaller text', press: actions.smaller },
       { id: 'larger', label: 'Larger text', press: actions.larger },
       { id: 'reload', label: 'Reload', press: actions.reload },

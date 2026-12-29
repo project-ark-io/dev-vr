@@ -46,11 +46,12 @@ const small = { across: 12.5 * degrees, down: 10.6 * degrees, away: 1.75 };
 const gap = 4 * degrees;
 const reposAcross = 4;
 
+const systemWidth = (repos: number) =>
+  Math.max(20 * degrees, Math.min(repos, reposAcross) * small.across) + gap;
+
 /** Each system with its repos in rows underneath, side by side around the viewer. */
 export function mapLayout(repoCounts: number[]) {
-  const widths = repoCounts.map(
-    (count) => Math.max(20 * degrees, Math.min(count, reposAcross) * small.across) + gap,
-  );
+  const widths = repoCounts.map(systemWidth);
   let left = widths.reduce((sum, width) => sum + width, 0) / 2;
   return repoCounts.map((count, at) => {
     const width = widths[at] ?? 0;
@@ -66,6 +67,21 @@ export function mapLayout(repoCounts: number[]) {
       },
     };
   });
+}
+
+/** To the right of every system, so adding terminals never moves the systems. */
+export function terminalsPlace(repoCounts: number[]): Place {
+  const total = repoCounts.reduce((sum, count) => sum + systemWidth(count), 0);
+  return around(-(total / 2 + 9 * degrees), 14 * degrees, 1.75);
+}
+
+/** Rows of four, centered. */
+export function gridPlace(index: number, count: number): Place {
+  const across = 4;
+  const row = Math.floor(index / across);
+  const inRow = Math.min(across, count - row * across);
+  const column = (index % across) - (inRow - 1) / 2;
+  return around(-column * full.across, 8 * degrees - row * full.down, full.away);
 }
 
 /** Repos in columns on the left, then services in columns, centered together. */

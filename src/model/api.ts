@@ -5,8 +5,10 @@ import {
   pullRequestDetailSchema,
   pullRequestSchema,
   repoSchema,
+  screenSchema,
   serviceSchema,
   systemSchema,
+  terminalSchema,
 } from './schema.ts';
 
 /** What the local server sends the headset. Every reply names its workspace, so late ones can be dropped. */
@@ -42,6 +44,23 @@ export const deploysReply = z.strictObject({
   deploys: z.array(deploySchema),
 });
 
+/** Whether this person can use terminals right now. */
+export const lockReply = z.strictObject({
+  /** The workspace has terminals. */
+  offered: z.boolean(),
+  /** This person has a passkey for this address. */
+  ready: z.boolean(),
+  open: z.boolean(),
+});
+
+export const terminalsReply = z.strictObject({ terminals: z.array(terminalSchema) });
+
+/** `stamp` names this exact screen. Send it back to wait for the next change. */
+export const screenReply = z.strictObject({ stamp: z.string(), screen: screenSchema });
+
+export type LockReply = z.infer<typeof lockReply>;
+export type TerminalsReply = z.infer<typeof terminalsReply>;
+export type ScreenReply = z.infer<typeof screenReply>;
 export type DeploysReply = z.infer<typeof deploysReply>;
 export type WorkspaceReply = z.infer<typeof workspaceReply>;
 export type ServicesReply = z.infer<typeof servicesReply>;

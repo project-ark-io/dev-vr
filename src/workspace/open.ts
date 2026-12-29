@@ -2,7 +2,9 @@ import { GitHub } from '../adapters/github/code-host.ts';
 import { GoogleCloud } from '../adapters/google-cloud/cloud.ts';
 import { SampleCloud } from '../adapters/sample/cloud.ts';
 import { SampleCodeHost } from '../adapters/sample/code-host.ts';
-import type { CloudAdapter, CodeHostAdapter } from '../model/adapters.ts';
+import { SampleTerminals } from '../adapters/sample/terminals.ts';
+import { Tmux } from '../adapters/tmux/terminals.ts';
+import type { CloudAdapter, CodeHostAdapter, TerminalAdapter } from '../model/adapters.ts';
 import type { Connection, System } from '../model/schema.ts';
 import { ConfigError, type WorkspaceConfig } from './config.ts';
 
@@ -11,6 +13,8 @@ export interface Workspace {
   name: string;
   codeHost: CodeHostAdapter;
   clouds: { id: string; adapter: CloudAdapter }[];
+  /** Null when this workspace has no terminals. */
+  terminals: TerminalAdapter | null;
   systems: System[];
   connections: Connection[];
   ships: WorkspaceConfig['ships'];
@@ -24,6 +28,11 @@ const codeHosts: Record<string, (settings: unknown) => CodeHostAdapter> = {
 const clouds: Record<string, (id: string, settings: unknown) => CloudAdapter> = {
   sample: (id, settings) => SampleCloud.fromSettings(id, settings),
   'google-cloud': (id, settings) => GoogleCloud.fromSettings(id, settings),
+};
+
+const terminals: Record<string, (settings: unknown) => TerminalAdapter> = {
+  sample: () => new SampleTerminals(),
+  tmux: (settings) => Tmux.fromSettings(settings),
 };
 
 function pick<T>(adapters: Record<string, T>, name: string, kind: string): T {
@@ -42,6 +51,9 @@ export function openWorkspace(config: WorkspaceConfig): Workspace {
       id,
       adapter: pick(clouds, adapter, 'cloud')(id, settings),
     })),
+    terminals: config.terminals
+      ? pick(terminals, config.terminals.adapter, 'terminal')(config.terminals.settings)
+      : null,
     systems: config.systems,
     connections: config.connections,
     ships: config.ships,

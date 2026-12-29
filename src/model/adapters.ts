@@ -1,11 +1,21 @@
-import type { Agent, Connection, PullRequest, PullRequestDetail, Repo, Service } from './schema.ts';
+import type {
+  Agent,
+  Connection,
+  PullRequest,
+  PullRequestDetail,
+  Repo,
+  Screen,
+  Service,
+  Terminal,
+  TerminalInput,
+} from './schema.ts';
 
 export interface PullRequestPage {
   pullRequests: PullRequest[];
   truncated: boolean;
 }
 
-/** Every method only reads. Actions that change something will get their own interface. */
+/** Every method only reads. The one interface that can act is TerminalAdapter. */
 export interface CodeHostAdapter {
   listRepos(): Promise<Repo[]>;
   listPullRequests(repoId: string, limit: number): Promise<PullRequestPage>;
@@ -30,4 +40,16 @@ export interface CloudAdapter {
 
 export interface AgentAdapter {
   listAgents(): Promise<Agent[]>;
+}
+
+/**
+ * Reads terminals that are already open, and types into them. The server only calls this after its
+ * own lock has been opened; see docs/adr/0002-terminals-behind-a-passkey.md.
+ */
+export interface TerminalAdapter {
+  listTerminals(): Promise<Terminal[]>;
+  /** Null when that terminal has closed. */
+  readScreen(id: string): Promise<Screen | null>;
+  /** False when that terminal has closed. */
+  send(id: string, input: TerminalInput): Promise<boolean>;
 }

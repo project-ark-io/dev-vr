@@ -3,8 +3,9 @@ import type { WorkspaceStore } from '../data/store.ts';
 import { deploysOf, shippingText, worstShipping } from '../data/shipping.ts';
 import { healthLabels, healthText, pullRequestText, worstHealth } from '../data/systems.ts';
 import type { SystemParts } from '../data/systems.ts';
-import { healthColors, shippingColors } from '../panels/theme.ts';
+import { colors, healthColors, shippingColors } from '../panels/theme.ts';
 import { safeLine } from '../text/safe.ts';
+import type { TerminalStore } from '../terminals/store.ts';
 import type { GraphItem } from './graph.ts';
 import type { Place } from './layout.ts';
 
@@ -60,6 +61,25 @@ export function serviceItem(
     tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
     label: () => ({ name: safeLine(name), lines, color: healthColors[health], health }),
     describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}`,
+  };
+}
+
+export function terminalsItem(
+  store: TerminalStore,
+  { place, press }: { place: Place; press: () => void },
+): GraphItem {
+  const facts = () => {
+    if (!store.lock.open) return store.lock.ready ? 'Locked' : 'Needs a passkey';
+    return store.list.status === 'ready' ? `${store.list.value.length} open` : 'Loading…';
+  };
+  return {
+    id: 'terminals',
+    kind: 'terminal',
+    small: false,
+    place,
+    press,
+    label: () => ({ name: 'Terminals', lines: [facts()], color: colors.quiet, health: null }),
+    describe: () => `Terminals. ${facts()}`,
   };
 }
 

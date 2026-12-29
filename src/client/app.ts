@@ -12,13 +12,22 @@ import { eyeHeight } from './space/layout.ts';
 import { SystemMap } from './space/system-map.ts';
 import { SystemView } from './space/system-view.ts';
 import type { View } from './space/view.ts';
+import { TerminalScreens, type TerminalControls } from './terminals/screens.ts';
+import type { TerminalStore } from './terminals/store.ts';
 
 const textScales = [0.85, 1, 1.2, 1.4];
 const inFront = { x: 0, y: eyeHeight, z: -1.25, yaw: 0, pitch: 0 };
 
+export interface AppParts {
+  store: WorkspaceStore;
+  terminals: TerminalStore;
+  controls: TerminalControls;
+}
+
 /** Connects the data to what is on screen. Mouse, hands and keyboard all end up here. */
 export class App {
   readonly detail: DetailPanel;
+  readonly #terminals: TerminalScreens;
   readonly #map: SystemMap;
   readonly #system: SystemView;
   readonly #repo: RepoView;
@@ -30,15 +39,26 @@ export class App {
   #service: Panel | null = null;
   #textSize = 1;
 
-  constructor(store: WorkspaceStore, space: Group, announce: (text: string) => void) {
+  constructor(
+    { store, terminals, controls }: AppParts,
+    space: Group,
+    announce: (text: string) => void,
+  ) {
     this.#store = store;
     this.#space = space;
     this.#announce = announce;
     const textScale = () => this.#scale;
     const go = (spot: Partial<Spot>) => void store.go({ ...home, ...spot });
-    this.#map = new SystemMap(store, textScale, go);
+    this.#map = new SystemMap({ store, terminals }, textScale, go);
     this.#system = new SystemView(store, textScale, go);
     this.#repo = new RepoView(store, textScale);
+    this.#terminals = new TerminalScreens(
+      { store, terminals, controls, space, textScale },
+      announce,
+    );
+    terminals.subscribe((change) => {
+      if (change === 'lock' || change === 'list') this.#map.rebuild(this.#systems);
+    });
     this.detail = new DetailPanel({
       close: () => this.close(),
       retry: () => void store.retryDetail(),
@@ -48,6 +68,7 @@ export class App {
     this.detail.panel.moveTo(inFront);
     const toolbar = createToolbar({
       map: () => void store.go(home),
+      terminals: () => go({ terminals: { id: null } }),
       smaller: () => this.changeText(-1),
       larger: () => this.changeText(1),
       reload: () => void this.#load(),
@@ -60,8 +81,9 @@ export class App {
 
   /** What the arrow keys move around, or null while something is open in front of it. */
   get view(): View | null {
-    const { systemId, repoId, serviceId, pullRequest } = this.#store.spot;
-    if (serviceId || pullRequest) return null;
+    const { systemId, repoId, serviceId, pullRequest, terminals } = this.#store.spot;
+    if (serviceId || pullRequest || terminals?.id) return null;
+    if (terminals) return this.#terminals.view;
     if (repoId) return this.#repo;
     return systemId ? this.#system : this.#map;
   }
@@ -75,6 +97,11 @@ export class App {
     return textScales[this.#textSize] ?? 1;
   }
 
+  /** Opens the keyboard for the terminal on screen. */
+  type(): void {
+    this.#terminals.type();
+  }
+
   start(): void {
     this.#store.spot = readAddress(location.hash);
     this.#showSpot();
@@ -86,7 +113,7 @@ export class App {
   }
 
   async #load(): Promise<void> {
-    await this.#store.load();
+    await Promise.all([this.#store.load(), this.#terminals.load()]);
     const { workspace, open } = this.#store;
     if (workspace.status === 'ready' && !open) {
       this.#announce(`Loaded ${this.#systems.length} systems`);
@@ -95,8 +122,9 @@ export class App {
 
   /** Goes back one step: from a pull request to its repo, then its system, then the map. */
   close(): void {
-    const { systemId, repoId, serviceId, pullRequest } = this.#store.spot;
-    if (pullRequest) {
+    const { systemId, repoId, serviceId, pullRequest, terminals } = this.#store.spot;
+    if (terminals?.id) void this.#store.go({ ...home, terminals: { id: null } });
+    else if (pullRequest) {
       const holds = ({ repos }: SystemParts) => repos.some(({ id }) => id === pullRequest.repoId);
       const owner = systemId ?? this.#systems.find(holds)?.id ?? null;
       void this.#store.go({ ...home, systemId: owner, repoId: pullRequest.repoId });
@@ -109,6 +137,7 @@ export class App {
     this.#map.redraw();
     this.#system.redraw();
     this.#repo.redraw();
+    this.#terminals.view.redraw();
     this.detail.setTextScale(this.#scale);
     this.#showService();
     this.#announce(`Text size ${this.#textSize + 1} of ${textScales.length}`);
@@ -142,6 +171,7 @@ export class App {
   /** Only what is showing stays in the space, because pointing also finds hidden things. */
   #showSpot(): void {
     const { workspace, services, spot, open } = this.#store;
+    if (!this.#terminals.show(spot)) return;
     const system = this.#systems.find(({ id }) => id === spot.systemId);
     const loaded = workspace.status === 'ready' && services.status !== 'loading';
     if (spot.systemId && !system && loaded) return void this.#store.go({ ...spot, systemId: null });
@@ -152,7 +182,7 @@ export class App {
     }
     if (repo) this.#repo.show(repo);
     const { view } = this;
-    for (const item of [this.#map, this.#system, this.#repo]) {
+    for (const item of [this.#map, this.#system, this.#repo, this.#terminals.view]) {
       if (item === view) this.#space.add(item.group);
       else item.group.removeFromParent();
     }
@@ -222,6 +252,7 @@ export class App {
   #announceSpot(): void {
     const { spot, open } = this.#store;
     if (open) return;
+    if (spot.terminals) return this.#announce(this.#terminals.describe());
     const service = this.#serviceDetail();
     if (service) return this.#announce(describeService(service));
     if (spot.repoId) return this.#announce(this.#repo.describe());

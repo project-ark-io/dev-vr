@@ -4,6 +4,10 @@ import { home, type Spot } from './data/store.ts';
 export function readAddress(hash: string): Spot {
   const [start, kind, ...parts] = hash.split('/');
   if (start !== '#') return home;
+  if (kind === 'terminals') {
+    const [id = null, ...more] = parts.map(decode);
+    return more.length > 0 ? home : { ...home, terminals: { id } };
+  }
   const [first, second, third, ...extra] = parts.map(decode);
   if (!first || second === null || third === null || extra.length > 0) return home;
   if (kind === 'pr' && second && !third && /^[1-9]\d{0,8}$/.test(second)) {
@@ -16,7 +20,9 @@ export function readAddress(hash: string): Spot {
   return home;
 }
 
-export function writeAddress({ systemId, repoId, serviceId, pullRequest }: Spot): string {
+export function writeAddress(spot: Spot): string {
+  const { systemId, repoId, serviceId, pullRequest, terminals } = spot;
+  if (terminals) return terminals.id ? join('terminals', terminals.id) : join('terminals');
   if (pullRequest) return join('pr', pullRequest.repoId, String(pullRequest.number));
   if (!systemId) return '#/';
   if (repoId) return join('system', systemId, 'repo', repoId);

@@ -324,6 +324,7 @@
       }
     }
   ],
+  "terminals": { "adapter": "sample", "settings": {} },
   "systems": [
     {
       "id": "storefront",

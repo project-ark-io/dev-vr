@@ -1,10 +1,16 @@
 import { request, createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { servicesReply } from '../src/model/api.ts';
 import { answer } from '../src/server/api.ts';
 import { createApp, type Fallback } from '../src/server/app.ts';
 import { readOptions } from '../src/server/options.ts';
+import { KeyFile } from '../src/server/terminals/key-file.ts';
+import { Lock } from '../src/server/terminals/lock.ts';
+import { TerminalRoutes } from '../src/server/terminals/routes.ts';
 import { loadWorkspace } from '../src/workspace/config.ts';
 import { openWorkspace } from '../src/workspace/open.ts';
 
@@ -13,7 +19,10 @@ let server: Server;
 
 beforeAll(async () => {
   const pages: Fallback = (_request, response) => response.end('page');
-  server = createServer(createApp(workspace, pages, 'vr.lab.example.com'));
+  const file = new KeyFile(mkdtempSync(join(tmpdir(), 'dev-vr-keys-')));
+  const terminals = new TerminalRoutes({ terminals: null, lock: new Lock(file), file });
+  const address = 'vr.lab.example.com';
+  server = createServer(createApp({ workspace, pages, terminals, address }));
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 });
 afterAll(() => server.close());
