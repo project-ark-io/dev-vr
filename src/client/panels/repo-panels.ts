@@ -28,7 +28,7 @@ export function createRepoHeader(
     const failed = load.status === 'failed';
     drawBox(context, { x: 0, y: 0, width, height }, colors.panel);
     const line = { x: 28, width: width - (failed ? 220 : 56) };
-    drawText(context, safeLine(name), { ...line, y: height * 0.32, size: 38, weight: 700 });
+    drawText(context, safeLine(name), { ...line, y: height * 0.32, size: 38 });
     const summary = { ...line, y: height * 0.7, size: 28, color: colors.quiet };
     drawText(context, repoSummary(load), summary);
     if (!failed) return [];

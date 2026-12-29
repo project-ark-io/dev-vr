@@ -24,7 +24,7 @@ export function createCard(pullRequest: PullRequest, actions: CardActions): Pane
     drawReadiness(context, state, { x: 42, y: height / 2, radius: 20 });
     const line = { x: 80, width: width - 100 };
     const title = safeLine(pullRequest.title);
-    drawText(context, title, { ...line, y: height * 0.24, size: 32 * scale, weight: 600 });
+    drawText(context, title, { ...line, y: height * 0.24, size: 32 * scale });
     drawText(context, `${readinessLabels[state]} · ${statusText(pullRequest)}`, {
       ...line,
       y: height * 0.52,

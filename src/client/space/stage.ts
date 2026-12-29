@@ -1,5 +1,6 @@
 import {
   Color,
+  Fog,
   GridHelper,
   Group,
   PerspectiveCamera,
@@ -24,21 +25,23 @@ export class Stage {
   #pitch = 0;
   #needsPlacing = false;
 
-  constructor(canvas: HTMLCanvasElement, everyFrame: () => void) {
+  constructor(canvas: HTMLCanvasElement, everyFrame: (seconds: number) => void) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.xr.enabled = true;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.scene.background = new Color(colors.space);
-    this.scene.add(this.space, new GridHelper(12, 24, colors.hover, colors.panel));
+    // The floor grid fades into the dark, so it never ends in a hard edge.
+    this.scene.fog = new Fog(colors.space, 3, 16);
+    this.scene.add(this.space, new GridHelper(40, 40, colors.line, colors.dim));
     this.camera.position.set(0, eyeHeight, 0);
     this.camera.rotation.order = 'YXZ';
     addEventListener('resize', () => this.#resize());
     this.#resize();
     this.renderer.xr.addEventListener('sessionstart', () => (this.#needsPlacing = true));
     this.renderer.xr.addEventListener('sessionend', () => this.#resetView());
-    this.renderer.setAnimationLoop((_time, frame) => {
+    this.renderer.setAnimationLoop((time, frame) => {
       if (this.#needsPlacing && frame) this.#placeInFront(frame);
-      everyFrame();
+      everyFrame(time / 1000);
       this.renderer.render(this.scene, this.camera);
     });
   }

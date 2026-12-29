@@ -1,5 +1,4 @@
 import type { App } from './app.ts';
-import { readiness, readinessLabels, statusText } from './data/readiness.ts';
 import type { WorkspaceStore } from './data/store.ts';
 import type { Stage } from './space/stage.ts';
 
@@ -11,13 +10,19 @@ export function connectKeyboard(
   { app, store, stage }: { app: App; store: WorkspaceStore; stage: Stage },
   announce: (text: string) => void,
 ): void {
+  const lookAtFocus = () => {
+    const place = app.view?.focusedPlace();
+    stage.look(place?.yaw ?? 0, place?.pitch ?? 0);
+  };
   const move = (columns: number, rows: number) => {
-    const card = app.columns.moveFocus(columns, rows);
-    if (!card) return;
-    const state = readinessLabels[readiness(card)];
-    announce(`${app.columns.describe()}: ${card.title}. ${state}. ${statusText(card)}`);
-    const place = app.columns.focusedPlace();
-    if (place) stage.look(place.yaw, place.pitch);
+    const text = app.view?.move(columns, rows);
+    if (!text) return;
+    announce(text);
+    lookAtFocus();
+  };
+  const back = () => {
+    app.close();
+    lookAtFocus();
   };
   const browsing: Keys = {
     ArrowLeft: () => move(-1, 0),
@@ -25,11 +30,9 @@ export function connectKeyboard(
     ArrowUp: () => move(0, -1),
     ArrowDown: () => move(0, 1),
     Enter: () => {
-      const card = app.columns.focused;
-      if (!card) return;
-      stage.look(0, 0);
-      void store.show({ repoId: card.repoId, number: card.number });
+      if (app.view?.open()) stage.look(0, 0);
     },
+    Escape: back,
   };
   const reading: Keys = {
     ArrowLeft: () => app.detail.select(app.detail.reader.tab - 1),
@@ -38,11 +41,7 @@ export function connectKeyboard(
     ArrowDown: () => app.detail.scrollBy(1),
     PageUp: () => app.detail.page(-1),
     PageDown: () => app.detail.page(1),
-    Escape: () => {
-      app.close();
-      const place = app.columns.focusedPlace();
-      if (place) stage.look(place.yaw, place.pitch);
-    },
+    Escape: back,
   };
   const always: Keys = { '-': () => app.changeText(-1), '+': () => app.changeText(1) };
   canvas.addEventListener('keydown', (event) => {

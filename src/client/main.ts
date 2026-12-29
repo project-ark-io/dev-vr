@@ -5,6 +5,7 @@ import { connectKeyboard } from './keyboard.ts';
 import { connectHands } from './space/hands.ts';
 import { connectMouse } from './space/mouse.ts';
 import { Stage } from './space/stage.ts';
+import '@fontsource/vt323/latin.css';
 import './style.css';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -20,10 +21,18 @@ const live = element('live', HTMLDivElement);
 const announce = (text: string) => (live.textContent = text);
 
 let updateHands = () => {};
-const stage = new Stage(canvas, () => updateHands());
+let animate: (seconds: number) => void = () => {};
+const stage = new Stage(canvas, (seconds) => {
+  updateHands();
+  animate(seconds);
+});
 updateHands = connectHands(stage);
 const store = new WorkspaceStore(serverSource);
 const app = new App(store, stage.space, announce);
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+animate = (seconds) => {
+  if (!stillness.matches) app.animate(seconds);
+};
 connectMouse(canvas, stage);
 connectKeyboard(canvas, { app, store, stage }, announce);
 
@@ -60,5 +69,11 @@ const presenting = (active: boolean) => document.body.classList.toggle('presenti
 stage.renderer.xr.addEventListener('sessionstart', () => presenting(true));
 stage.renderer.xr.addEventListener('sessionend', () => presenting(false));
 
-app.start();
+/** Panels are drawn once, so the font must be there first. A missing font must not stop the app. */
+async function loadFont(): Promise<void> {
+  const tooLong = new Promise((resolve) => setTimeout(resolve, 3000));
+  await Promise.race([document.fonts.load('32px VT323').catch(() => {}), tooLong]);
+}
+
+void loadFont().then(() => app.start());
 void offerVr();

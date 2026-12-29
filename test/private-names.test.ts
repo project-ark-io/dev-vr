@@ -22,7 +22,7 @@ beforeEach(() => {
   repo = join(folder, 'repo');
   mkdirSync(join(folder, 'private'));
   mkdirSync(repo);
-  for (const part of ['scripts', '.githooks', 'src/workspace', 'package.json']) {
+  for (const part of ['scripts', '.githooks', 'src/workspace', 'src/model', 'package.json']) {
     cpSync(part, join(repo, part), { recursive: true });
   }
   symlinkSync(resolve('node_modules'), join(repo, 'node_modules'));

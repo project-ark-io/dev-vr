@@ -1,5 +1,6 @@
 import type { Group } from 'three';
 import type { PullRequest, Repo } from '../../model/schema.ts';
+import { readiness, readinessLabels, statusText } from '../data/readiness.ts';
 import type { WorkspaceStore } from '../data/store.ts';
 import { createCard } from '../panels/card.ts';
 import type { Panel } from '../panels/panel.ts';
@@ -22,12 +23,14 @@ interface Column {
 /** One column of pull requests per repo. Only the column that changed is rebuilt. */
 export class Columns {
   focus: Focus | null = null;
-  textScale = 1;
+  readonly #textScale: () => number;
   readonly #group: Group;
   readonly #store: WorkspaceStore;
   #columns: Column[] = [];
+  #yawOf: (column: number) => number = () => 0;
 
-  constructor(group: Group, store: WorkspaceStore) {
+  constructor(group: Group, store: WorkspaceStore, textScale: () => number) {
+    this.#textScale = textScale;
     this.#group = group;
     this.#store = store;
   }
@@ -37,15 +40,15 @@ export class Columns {
     return (focus && this.#columns[focus.column]?.page?.cards[focus.row]) ?? null;
   }
 
-  rebuild(): void {
+  rebuild(repos: Repo[], yawOf: (column: number) => number): void {
     for (const column of this.#columns) clear(column);
-    this.focus = null;
-    const { workspace } = this.#store;
-    const repos = workspace.status === 'ready' ? workspace.value.repos : [];
+    const pages = new Map(this.#columns.map((column) => [column.repo.id, column.wantedPage]));
+    if (repos.map(({ id }) => id).join() !== [...pages.keys()].join()) this.focus = null;
+    this.#yawOf = yawOf;
     this.#columns = repos.map((repo) => ({
       repo,
       page: null,
-      wantedPage: 0,
+      wantedPage: pages.get(repo.id) ?? 0,
       cards: [],
       others: [],
     }));
@@ -57,11 +60,10 @@ export class Columns {
     const column = this.#columns[index];
     if (!column) return;
     clear(column);
-    const count = this.#columns.length;
     const load = this.#store.pullRequests.get(repoId) ?? { status: 'loading' };
     const retry = () => void this.#store.loadRepo(repoId);
     const header = createRepoHeader(column.repo.name, load, retry);
-    column.others.push(header.moveTo(headerPlace(index, count)));
+    column.others.push(header.moveTo(headerPlace(this.#yawOf(index))));
     if (load.status === 'ready') {
       column.page = pageOf(load.value.pullRequests, column.wantedPage);
       this.#addCards(column, index);
@@ -73,11 +75,22 @@ export class Columns {
     for (const column of this.#columns) for (const card of column.cards) card.redraw();
   }
 
+  /** Puts the focus on the first or last column with cards. Returns false when there are none. */
+  enter(from: 'left' | 'right'): boolean {
+    this.focus = null;
+    return this.moveFocus(from === 'left' ? 1 : -1, 0) !== null;
+  }
+
+  leave(): void {
+    this.focus = null;
+    this.redraw();
+  }
+
   /** Moves between columns and rows, turning the page at the ends. Returns the focused card. */
   moveFocus(columns: number, rows: number): PullRequest | null {
     const count = this.#columns.length;
     const from = this.focus;
-    let column = from ? (from.column + columns + count) % count : 0;
+    let column = from ? (from.column + columns + count) % count : columns < 0 ? count - 1 : 0;
     for (let tries = 0; tries < count && !this.#columns[column]?.page?.cards.length; tries++) {
       column = (column + (columns < 0 ? count - 1 : 1)) % count;
     }
@@ -95,12 +108,15 @@ export class Columns {
   focusedPlace(): Place | null {
     const card = this.focused;
     if (!card || !this.focus) return null;
-    return cardPlace(card, { ...this.focus, columns: this.#columns.length });
+    return cardPlace(card, this.#yawOf(this.focus.column), this.focus.row);
   }
 
   describe(): string {
+    const card = this.focused;
     const column = this.focus && this.#columns[this.focus.column];
-    return column ? column.repo.name : '';
+    if (!card || !column) return '';
+    const state = readinessLabels[readiness(card)];
+    return `${column.repo.name}: ${card.title}. ${state}. ${statusText(card)}`;
   }
 
   #turnPage(index: number, direction: number): boolean {
@@ -114,22 +130,22 @@ export class Columns {
   #addCards(column: Column, index: number): void {
     const { page } = column;
     if (!page) return;
-    const columns = this.#columns.length;
+    const yaw = this.#yawOf(index);
     column.cards = page.cards.map((pullRequest, row) => {
       const { repoId, number } = pullRequest;
       const card = createCard(pullRequest, {
         isFocused: () => this.focus?.column === index && this.focus.row === row,
-        textScale: () => this.textScale,
+        textScale: this.#textScale,
         press: () => void this.#store.show({ repoId, number }),
       });
-      return card.moveTo(cardPlace(pullRequest, { column: index, columns, row }));
+      return card.moveTo(cardPlace(pullRequest, yaw, row));
     });
     if (page.pages < 2) return;
     const next = createPageButton(page.page, page.pages, () => {
       if (this.focus?.column === index) this.focus = null;
       this.#turnPage(index, 1);
     });
-    column.others.push(next.moveTo(footerPlace(index, columns)));
+    column.others.push(next.moveTo(footerPlace(yaw)));
   }
 }
 

@@ -51,6 +51,52 @@
       "settings": {
         "services": [
           {
+            "id": "a/web",
+            "name": "web",
+            "kind": "compute",
+            "environment": "prod",
+            "group": "Storefront",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Run"
+              },
+              {
+                "label": "Memory",
+                "value": "512 MB"
+              }
+            ]
+          },
+          {
+            "id": "a/search",
+            "name": "search",
+            "kind": "function",
+            "environment": "prod",
+            "group": "Storefront",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Functions"
+              }
+            ]
+          },
+          {
+            "id": "a/images",
+            "name": "product-images",
+            "kind": "storage",
+            "environment": "prod",
+            "group": "Storefront",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Storage"
+              }
+            ]
+          },
+          {
             "id": "a/orders",
             "name": "orders",
             "kind": "compute",
@@ -105,9 +151,63 @@
                 "value": "Pub/Sub"
               }
             ]
+          },
+          {
+            "id": "a/pay",
+            "name": "payments",
+            "kind": "compute",
+            "environment": "prod",
+            "group": "Orders",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Run"
+              }
+            ]
+          },
+          {
+            "id": "a/mailer",
+            "name": "mailer",
+            "kind": "function",
+            "environment": "prod",
+            "group": "Messages",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Cloud Functions"
+              }
+            ]
+          },
+          {
+            "id": "a/outbox",
+            "name": "outbox",
+            "kind": "database",
+            "environment": "prod",
+            "group": "Messages",
+            "health": "healthy",
+            "details": [
+              {
+                "label": "Product",
+                "value": "Firestore"
+              }
+            ]
           }
         ],
         "connections": [
+          {
+            "from": "a/web",
+            "to": "a/search"
+          },
+          {
+            "from": "a/web",
+            "to": "a/images"
+          },
+          {
+            "from": "a/web",
+            "to": "a/orders"
+          },
           {
             "from": "a/orders",
             "to": "a/orders-db"
@@ -119,6 +219,18 @@
           {
             "from": "a/orders",
             "to": "a/events"
+          },
+          {
+            "from": "a/orders",
+            "to": "a/pay"
+          },
+          {
+            "from": "a/events",
+            "to": "a/mailer"
+          },
+          {
+            "from": "a/mailer",
+            "to": "a/outbox"
           }
         ]
       }
@@ -196,6 +308,38 @@
           }
         ]
       }
+    }
+  ],
+  "systems": [
+    {
+      "id": "storefront",
+      "name": "Storefront",
+      "repoIds": ["storefront", "docs-site"],
+      "groups": ["Storefront"]
+    },
+    {
+      "id": "orders",
+      "name": "Orders",
+      "repoIds": ["orders-api", "payments"],
+      "groups": ["Orders"]
+    },
+    {
+      "id": "warehouse",
+      "name": "Warehouse",
+      "repoIds": ["warehouse"],
+      "groups": ["Warehouse"]
+    },
+    {
+      "id": "messages",
+      "name": "Messages",
+      "repoIds": ["emails"],
+      "groups": ["Messages"]
+    }
+  ],
+  "connections": [
+    {
+      "from": "a/events",
+      "to": "b/pick-queue"
     }
   ]
 }

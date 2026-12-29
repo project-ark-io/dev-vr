@@ -1,21 +1,49 @@
 import type { Readiness } from '../data/readiness.ts';
 import { shorten } from '../text/wrap.ts';
 import type { Region } from './panel.ts';
-import { colors, readinessColors, sans } from './theme.ts';
+import type { Health } from '../data/systems.ts';
+import { colors, healthColors, readinessColors, terminal } from './theme.ts';
 
 type Context = CanvasRenderingContext2D;
 export type Box = Pick<Region, 'x' | 'y' | 'width' | 'height'>;
 
 export function drawBox(context: Context, box: Box, fill: string, outline?: string): void {
   context.beginPath();
-  context.roundRect(box.x + 3, box.y + 3, box.width - 6, box.height - 6, 14);
+  context.rect(box.x + 3, box.y + 3, box.width - 6, box.height - 6);
   context.fillStyle = fill;
   context.fill();
-  if (!outline) return;
-  context.lineWidth = 6;
-  context.strokeStyle = outline;
+  context.lineWidth = outline ? 6 : 3;
+  context.strokeStyle = outline ?? colors.dim;
   context.stroke();
 }
+
+/** Bright corners, like a targeting display. */
+export function drawCorners(context: Context, box: Box, color: string = colors.line): void {
+  const arm = Math.min(box.width, box.height) * 0.16;
+  const [left, top, right, bottom] = [
+    box.x + 4,
+    box.y + 4,
+    box.x + box.width - 4,
+    box.y + box.height - 4,
+  ];
+  context.beginPath();
+  for (const [x, y, dx, dy] of [
+    [left, top, arm, arm],
+    [right, top, -arm, arm],
+    [right, bottom, -arm, -arm],
+    [left, bottom, arm, -arm],
+  ] as const) {
+    context.moveTo(x + dx, y);
+    context.lineTo(x, y);
+    context.lineTo(x, y + dy);
+  }
+  context.lineWidth = 6;
+  context.strokeStyle = color;
+  context.stroke();
+}
+
+/** The terminal font looks about a quarter smaller than others at the same size. */
+const enlarge = 1.3;
 
 export interface TextStyle {
   x: number;
@@ -23,14 +51,13 @@ export interface TextStyle {
   width: number;
   size: number;
   color?: string;
-  weight?: number;
   align?: CanvasTextAlign;
 }
 
 /** Draws one line, centered on `y` and shortened to fit. */
 export function drawText(context: Context, text: string, style: TextStyle): void {
-  const { x, y, width, size, color = colors.text, weight = 400, align = 'left' } = style;
-  context.font = `${weight} ${size}px ${sans}`;
+  const { x, y, width, size, color = colors.text, align = 'left' } = style;
+  context.font = `${Math.round(size * enlarge)}px ${terminal}`;
   context.fillStyle = color;
   context.textAlign = align;
   context.textBaseline = 'middle';
@@ -62,6 +89,33 @@ export function drawReadiness(
   context.fill();
 }
 
+/** A circle, a triangle, a cross or a ring, so health never depends on color alone. */
+export function drawHealth(
+  context: Context,
+  health: Health,
+  { x, y, radius }: { x: number; y: number; radius: number },
+): void {
+  const color = healthColors[health];
+  context.fillStyle = color;
+  context.strokeStyle = color;
+  context.lineWidth = radius * 0.45;
+  context.beginPath();
+  if (health === 'degraded') {
+    context.moveTo(x, y - radius);
+    context.lineTo(x + radius, y + radius * 0.85);
+    context.lineTo(x - radius, y + radius * 0.85);
+  } else if (health === 'down') {
+    context.moveTo(x - radius, y - radius);
+    context.lineTo(x + radius, y + radius);
+    context.moveTo(x + radius, y - radius);
+    context.lineTo(x - radius, y + radius);
+  } else {
+    context.arc(x, y, radius * 0.9, 0, Math.PI * 2);
+  }
+  if (health === 'down' || health === 'unknown') context.stroke();
+  else context.fill();
+}
+
 export interface Button {
   id: string;
   label: string;
@@ -79,7 +133,7 @@ export function drawButton(context: Context, hovered: string | null, button: But
     width: box.width - 24,
     size,
     align: 'center',
-    weight: 600,
+    color: colors.line,
   });
   return { id, ...box, press };
 }

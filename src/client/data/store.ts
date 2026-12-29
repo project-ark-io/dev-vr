@@ -1,4 +1,4 @@
-import type { PullRequestsReply, WorkspaceReply } from '../../model/api.ts';
+import type { PullRequestsReply, ServicesReply, WorkspaceReply } from '../../model/api.ts';
 import type { PullRequestDetail } from '../../model/schema.ts';
 import type { Source } from './source.ts';
 
@@ -9,8 +9,21 @@ export interface OpenPullRequest {
   number: number;
 }
 
+/** Where the viewer is: the map, a system, one of its services, or a pull request. */
+export interface Spot {
+  systemId: string | null;
+  serviceId: string | null;
+  pullRequest: OpenPullRequest | null;
+}
+
+export const home: Spot = { systemId: null, serviceId: null, pullRequest: null };
+
 export type Change =
-  { kind: 'workspace' } | { kind: 'repo'; repoId: string } | { kind: 'detail' } | { kind: 'open' };
+  | { kind: 'workspace' }
+  | { kind: 'services' }
+  | { kind: 'repo'; repoId: string }
+  | { kind: 'detail' }
+  | { kind: 'open' };
 
 const loading = { status: 'loading' } as const;
 const failed = { status: 'failed' } as const;
@@ -20,7 +33,8 @@ export class WorkspaceStore {
   workspace: Load<WorkspaceReply> = loading;
   readonly pullRequests = new Map<string, Load<PullRequestsReply>>();
   detail: Load<PullRequestDetail> = loading;
-  open: OpenPullRequest | null = null;
+  services: Load<ServicesReply> = loading;
+  spot: Spot = home;
 
   readonly #source: Source;
   readonly #listeners = new Set<(change: Change) => void>();
@@ -30,6 +44,10 @@ export class WorkspaceStore {
 
   constructor(source: Source) {
     this.#source = source;
+  }
+
+  get open(): OpenPullRequest | null {
+    return this.spot.pullRequest;
   }
 
   subscribe(listener: (change: Change) => void): void {
@@ -43,6 +61,7 @@ export class WorkspaceStore {
     const { signal } = this.#session;
     this.workspace = loading;
     this.pullRequests.clear();
+    this.services = loading;
     this.detail = loading;
     this.#tell({ kind: 'workspace' });
     const reply = await settle(this.#source.workspace(signal));
@@ -52,9 +71,20 @@ export class WorkspaceStore {
     this.#tell({ kind: 'workspace' });
     if (reply.status !== 'ready') return;
     await Promise.all([
+      this.loadServices(),
       ...reply.value.repos.map((repo) => this.loadRepo(repo.id)),
       this.open ? this.#loadDetail(this.open) : undefined,
     ]);
+  }
+
+  async loadServices(): Promise<void> {
+    const { signal } = this.#session;
+    this.services = loading;
+    this.#tell({ kind: 'services' });
+    const reply = await settle(this.#source.services(signal));
+    if (signal.aborted || this.#switched(reply)) return;
+    this.services = reply;
+    this.#tell({ kind: 'services' });
   }
 
   async loadRepo(repoId: string): Promise<void> {
@@ -67,10 +97,24 @@ export class WorkspaceStore {
     this.#tell({ kind: 'repo', repoId });
   }
 
-  async show(open: OpenPullRequest | null): Promise<void> {
-    if (open?.repoId === this.open?.repoId && open?.number === this.open?.number) return;
+  /** Opens or closes a pull request without leaving the system it was opened from. */
+  async show(pullRequest: OpenPullRequest | null): Promise<void> {
+    await this.go({ ...this.spot, pullRequest });
+  }
+
+  async go(spot: Spot): Promise<void> {
+    const before = this.spot;
+    this.spot = spot;
+    const { pullRequest: open } = spot;
+    if (
+      open?.repoId === before.pullRequest?.repoId &&
+      open?.number === before.pullRequest?.number
+    ) {
+      const moved = spot.systemId !== before.systemId || spot.serviceId !== before.serviceId;
+      if (moved) this.#tell({ kind: 'open' });
+      return;
+    }
     this.#detailRequest.abort();
-    this.open = open;
     this.detail = loading;
     this.#tell({ kind: 'open' });
     if (open && this.workspace.status === 'ready') await this.#loadDetail(open);
@@ -93,14 +137,14 @@ export class WorkspaceStore {
   }
 
   #useWorkspace({ workspaceId }: WorkspaceReply): void {
-    if (this.#workspaceId !== null && this.#workspaceId !== workspaceId) this.open = null;
+    if (this.#workspaceId !== null && this.#workspaceId !== workspaceId) this.spot = home;
     this.#workspaceId = workspaceId;
   }
 
   /** A reply from another workspace means the server was restarted with it, so start again. */
   #switched(reply: Load<{ workspaceId: string }>): boolean {
     if (reply.status !== 'ready' || reply.value.workspaceId === this.#workspaceId) return false;
-    this.open = null;
+    this.spot = home;
     void this.load();
     return true;
   }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { connectionSchema, systemSchema } from '../model/schema.ts';
 
 /** Each adapter checks its own settings, so this file never learns what any adapter needs. */
 const source = z.strictObject({
@@ -13,6 +14,9 @@ export const workspaceSchema = z.strictObject({
   name: z.string().min(1),
   codeHost: source,
   clouds: z.array(source.extend({ id: z.string().min(1) })),
+  systems: z.array(systemSchema).default([]),
+  /** Connections no cloud reports, such as from one cloud to another. */
+  connections: z.array(connectionSchema).default([]),
 });
 
 export type WorkspaceConfig = z.infer<typeof workspaceSchema>;

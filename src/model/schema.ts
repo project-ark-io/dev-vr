@@ -60,6 +60,14 @@ export const serviceSchema = z.strictObject({
   details: z.array(z.strictObject({ label, value: label })),
 });
 
+/** A named part of the workspace: some repos, and the services in its groups. */
+export const systemSchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers and dashes'),
+  name: label.min(1),
+  repoIds: z.array(id),
+  groups: z.array(label),
+});
+
 export const connectionSchema = z.strictObject({ from: id, to: id });
 
 export const deploySchema = z.strictObject({
@@ -82,6 +90,7 @@ export type Repo = z.infer<typeof repoSchema>;
 export type PullRequest = z.infer<typeof pullRequestSchema>;
 export type ChangedFile = z.infer<typeof changedFileSchema>;
 export type PullRequestDetail = z.infer<typeof pullRequestDetailSchema>;
+export type System = z.infer<typeof systemSchema>;
 export type Service = z.infer<typeof serviceSchema>;
 export type Connection = z.infer<typeof connectionSchema>;
 export type Deploy = z.infer<typeof deploySchema>;

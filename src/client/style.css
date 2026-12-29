@@ -7,11 +7,12 @@
 body {
   margin: 0;
   overflow: hidden;
-  background: #0b0f17;
-  color: #eef2f8;
+  background: #0c0906;
+  color: #ffeccb;
   font:
-    16px/1.4 system-ui,
-    sans-serif;
+    22px/1.2 VT323,
+    ui-monospace,
+    monospace;
 }
 #space {
   position: fixed;
@@ -32,11 +33,12 @@ body {
   align-items: center;
   gap: 8px 16px;
   padding: 10px 16px;
-  background: #161c28;
+  border-top: 2px solid #7a4d16;
+  background: #17110a;
 }
 #bar p {
   margin: 0;
-  color: #a9b4c6;
+  color: #cfa972;
 }
 .presenting #bar {
   display: none;
@@ -45,11 +47,9 @@ body {
   min-height: 44px;
   padding: 0 18px;
   border: 0;
-  border-radius: 8px;
-  background: #7db7ff;
-  color: #0b0f17;
+  background: #ffa630;
+  color: #0c0906;
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 #enter:focus-visible {

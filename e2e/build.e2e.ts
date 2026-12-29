@@ -32,6 +32,9 @@ it('serves every file the page loads, within the size budget and without the emu
   const html = await page.text();
   const files = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((match) => match[1] ?? '');
   expect(files.length).toBeGreaterThanOrEqual(2);
+  const styles = await (await read(files.find((file) => file.endsWith('.css')) ?? '')).text();
+  const font = /url\((\/[^)]+\.woff2)\)/.exec(styles)?.[1] ?? '';
+  expect((await read(font)).headers.get('content-type')).toBe('font/woff2');
   for (const file of files) {
     const response = await read(file);
     expect(response.status, file).toBe(200);

@@ -3,16 +3,18 @@ import { Panel } from './panel.ts';
 import { colors } from './theme.ts';
 
 export interface ToolbarActions {
+  map: () => void;
   smaller: () => void;
   larger: () => void;
   reload: () => void;
 }
 
 export function createToolbar(actions: ToolbarActions): Panel {
-  const size = { width: 0.78, height: 0.1, pixelsPerMetre: 1100 };
+  const size = { width: 1, height: 0.1, pixelsPerMetre: 1100 };
   return new Panel(size, (context, hovered) => {
     const { width, height } = context.canvas;
     const buttons: Pick<Button, 'id' | 'label' | 'press'>[] = [
+      { id: 'map', label: 'Map', press: actions.map },
       { id: 'smaller', label: 'Smaller text', press: actions.smaller },
       { id: 'larger', label: 'Larger text', press: actions.larger },
       { id: 'reload', label: 'Reload', press: actions.reload },
@@ -28,7 +30,23 @@ export function createToolbar(actions: ToolbarActions): Panel {
   }).redraw();
 }
 
-export function createMessage(text: string, retry: (() => void) | null): Panel {
+/** A heading over the space. Reads its text each time it is drawn. */
+export function createTitle(text: () => { name: string; facts: string }): Panel {
+  return new Panel({ width: 1.1, height: 0.17, pixelsPerMetre: 1100 }, (context) => {
+    const { width, height } = context.canvas;
+    const { name, facts } = text();
+    const line = { x: width / 2, width: width - 40, align: 'center' as const };
+    drawText(context, name, { ...line, y: height * 0.32, size: 62, color: colors.line });
+    drawText(context, facts, { ...line, y: height * 0.78, size: 30, color: colors.quiet });
+    return [];
+  }).redraw();
+}
+
+export function createMessage(
+  text: string,
+  retry: (() => void) | null,
+  label = 'Try again',
+): Panel {
   const size = { width: 1.1, height: 0.26, pixelsPerMetre: 1100 };
   return new Panel(size, (context, hovered) => {
     const { width, height } = context.canvas;
@@ -38,7 +56,7 @@ export function createMessage(text: string, retry: (() => void) | null): Panel {
     return [
       drawButton(context, hovered, {
         id: 'retry',
-        label: 'Try again',
+        label,
         box,
         size: 36,
         press: retry,
