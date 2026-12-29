@@ -57,8 +57,9 @@ export class Wires {
     this.group.add(...parts);
   }
 
+  /** Leaves no depth, so a name stays readable when a wire crosses in front of it. */
   #material(color: string): MeshBasicMaterial {
-    const known = this.#materials.get(color) ?? new MeshBasicMaterial({ color });
+    const known = this.#materials.get(color) ?? new MeshBasicMaterial({ color, depthWrite: false });
     this.#materials.set(color, known);
     return known;
   }

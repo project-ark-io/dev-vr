@@ -22,6 +22,7 @@ const service = (id: string, group: string | null = null, health: Service['healt
     updatedAt: null,
     version: null,
     parts: [],
+    activity: null,
     details: [],
   }) satisfies Service;
 const repo = (id: string) => ({ id, name: id });

@@ -4,6 +4,7 @@ import { drawCorners, drawHealth, drawText } from '../panels/draw.ts';
 import { Panel } from '../panels/panel.ts';
 import { colors } from '../panels/theme.ts';
 import type { Place } from './layout.ts';
+import { Sparks } from './sparks.ts';
 import { Shape, type ShapeKind } from './shapes.ts';
 
 export interface NodeLabel {
@@ -19,6 +20,8 @@ export interface NodeOptions {
   small: boolean;
   /** The shape's color, when it should stand out. */
   tone?: string | undefined;
+  /** Dots circling the shape, for how busy it is. */
+  sparks?: number;
   label: () => NodeLabel;
   isFocused: () => boolean;
   textScale: () => number;
@@ -36,6 +39,7 @@ const pixelsPerMetre = 1100;
 export class Node {
   readonly panel: Panel;
   readonly shape: Shape;
+  readonly #sparks: Sparks | null;
   readonly #size: (typeof sizes)['full'];
 
   constructor(options: NodeOptions) {
@@ -46,6 +50,7 @@ export class Node {
     this.shape = new Shape(options.kind, options.tone);
     this.shape.group.scale.setScalar(size.shape);
     this.shape.group.position.set(0, height / 2 - size.shapeSpace / 2, 0.12);
+    this.#sparks = options.sparks ? new Sparks(options.sparks) : null;
     this.panel = new Panel({ width, height, pixelsPerMetre }, (context, hovered) => {
       const { canvas } = context;
       const box = { x: 0, y: 0, width: canvas.width, height: canvas.height };
@@ -56,6 +61,11 @@ export class Node {
       return [{ id: 'node', ...box, press: options.press }];
     });
     this.panel.mesh.add(this.shape.group);
+    if (this.#sparks) {
+      this.#sparks.group.scale.copy(this.shape.group.scale);
+      this.#sparks.group.position.copy(this.shape.group.position);
+      this.panel.mesh.add(this.#sparks.group);
+    }
     this.panel.redraw();
   }
 
@@ -82,10 +92,12 @@ export class Node {
 
   animate(seconds: number): void {
     this.shape.group.rotation.y = 0.5 + seconds * 0.35;
+    this.#sparks?.animate(seconds);
   }
 
   dispose(): void {
     this.shape.dispose();
+    this.#sparks?.dispose();
     this.panel.dispose();
   }
 
@@ -93,7 +105,7 @@ export class Node {
     const { width } = context.canvas;
     const { shapeSpace, text: small } = this.#size;
     const top = shapeSpace * pixelsPerMetre;
-    const line = { x: width / 2, width: width - 16, align: 'center' as const };
+    const line = { x: width / 2, width: width - 16, align: 'center' as const, halo: true };
     drawText(context, label.name, { ...line, y: top + 30 * small, size: 46 * scale });
     label.lines.forEach((text, index) => {
       const y = top + (90 + index * 52) * small;

@@ -48,6 +48,15 @@ export const pullRequestDetailSchema = z.strictObject({
   comments: z.array(z.strictObject({ author: label, body: z.string(), path: label.nullable() })),
 });
 
+/** How much a service was used over the last day. */
+export const activitySchema = z.strictObject({
+  unit: z.enum(['requests', 'runs', 'reads', 'bytes']),
+  /** A total for each hour, oldest first. */
+  hours: z.array(count).length(24),
+  /** How many failed over the whole day. Null when that isn't reported. */
+  errors: count.nullable(),
+});
+
 export const serviceSchema = z.strictObject({
   id,
   name: label,
@@ -61,6 +70,8 @@ export const serviceSchema = z.strictObject({
   version: z.string().min(7).nullable().default(null),
   /** Names of the pieces when one service stands for many, such as a set of functions. */
   parts: z.array(label).default([]),
+  /** Null when it isn't measured, which is never shown as quiet. */
+  activity: activitySchema.nullable().default(null),
   /** Anything specific to one cloud. The app shows these as text and never acts on them. */
   details: z.array(z.strictObject({ label, value: label })),
 });
@@ -154,6 +165,7 @@ export type ChangedFile = z.infer<typeof changedFileSchema>;
 export type PullRequestDetail = z.infer<typeof pullRequestDetailSchema>;
 export type System = z.infer<typeof systemSchema>;
 export type Service = z.infer<typeof serviceSchema>;
+export type Activity = z.infer<typeof activitySchema>;
 export type Connection = z.infer<typeof connectionSchema>;
 export type Deploy = z.infer<typeof deploySchema>;
 export type Agent = z.infer<typeof agentSchema>;

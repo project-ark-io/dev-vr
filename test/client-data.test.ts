@@ -3,7 +3,8 @@ import { samplePullRequest } from '../src/adapters/sample/content.ts';
 import { readAddress, writeAddress } from '../src/client/address.ts';
 import { byReadiness, readiness } from '../src/client/data/readiness.ts';
 import type { Source } from '../src/client/data/source.ts';
-import { home, WorkspaceStore } from '../src/client/data/store.ts';
+import { every, Refresher } from '../src/client/data/refresh.ts';
+import { home, WorkspaceStore, type Change } from '../src/client/data/store.ts';
 import type { PullRequest } from '../src/model/schema.ts';
 
 const ready: PullRequest = {
@@ -152,5 +153,75 @@ describe('workspace store', () => {
     expect(store.pullRequests.size).toBe(0);
     expect(store.spot).toEqual(home);
     expect(store.detail.status).toBe('loading');
+  });
+});
+
+describe('refreshing', () => {
+  const cloud = (unreachable: string[] = []) => ({
+    workspaceId: 'one',
+    services: [],
+    connections: [],
+    unreachable,
+  });
+
+  it('keeps what it had and says how old it is, then recovers', async () => {
+    let reply = async () => cloud();
+    const store = new WorkspaceStore(fakeSource({ services: () => reply() }));
+    await store.load();
+    const changes: Change[] = [];
+    store.subscribe((change) => changes.push(change));
+    await store.refreshServices();
+    expect(changes).toEqual([]);
+    for (const problem of [() => Promise.reject(new Error('offline')), async () => cloud(['a'])]) {
+      reply = problem;
+      await store.refreshServices();
+      expect(store.services).toEqual({ status: 'ready', value: cloud() });
+      expect(store.staleSince).toBeGreaterThan(0);
+    }
+    expect(changes).toEqual([{ kind: 'services' }]);
+    reply = async () => cloud();
+    await store.refreshServices();
+    expect(store.staleSince).toBeNull();
+    expect(changes).toHaveLength(2);
+  });
+
+  it('brings back a repo that failed, without clearing the others', async () => {
+    let online = false;
+    const base = fakeSource();
+    const store = new WorkspaceStore(
+      fakeSource({
+        pullRequests: (repoId, signal) => base.pullRequests(online ? 'shop' : repoId, signal),
+      }),
+    );
+    await store.load();
+    online = true;
+    const changes: Change[] = [];
+    store.subscribe((change) => changes.push(change));
+    await store.refreshCode();
+    expect(changes).toEqual([{ kind: 'repo', repoId: 'broken' }]);
+    expect(store.staleSince).toBeNull();
+  });
+
+  it('runs on time, but never while a pull request is open', async () => {
+    let reads = 0;
+    const store = new WorkspaceStore(
+      fakeSource({
+        services: async () => {
+          reads++;
+          return cloud();
+        },
+      }),
+    );
+    await store.load();
+    const refresher = new Refresher(store, 0);
+    await refresher.tick(every.services - 1);
+    expect(reads).toBe(1);
+    await store.show({ repoId: 'shop', number: 1 });
+    await refresher.tick(every.services);
+    expect(reads).toBe(1);
+    await store.show(null);
+    await refresher.tick(every.services);
+    await refresher.tick(every.services + 1);
+    expect(reads).toBe(2);
   });
 });

@@ -66,7 +66,7 @@ it('opens a service and says what it talks to', async () => {
   await page.goto(`${address}#/system/orders`);
   await said('Inside Orders');
   await press('ArrowRight', 'ArrowRight');
-  await said('orders. Server. Healthy');
+  await said(/^orders\. Server\. Healthy\. [\d,]+ requests · 2 failed in the last day$/);
   await press('Enter');
   await said(/^Opened orders\. Server\. Healthy.*Used by web\. Uses order-total, /);
   await page.reload();
@@ -99,7 +99,7 @@ it('reviews a pull request by hand alone in the pretend headset', async () => {
 
   await pinch({ right: 5.4, up: 5 });
   await said(/^Opened warehouse\. Server/);
-  await pinch({ right: 23.2, up: 17.5 });
+  await pinch({ right: 23.2, up: 19.8 });
   await said('Inside Warehouse');
 
   await pinch({ right: -20.9, up: -2 });

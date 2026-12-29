@@ -22,6 +22,15 @@ export const colors = {
   dim: '#7a4d16',
 };
 
+/** Far behind everything, and dark enough for text to stay readable in front of it. */
+export const sky = {
+  sun: '#54300b',
+  sunLow: '#301706',
+  hills: '#573710',
+  farHills: '#38240c',
+  stars: '#b8935c',
+};
+
 export const readinessColors: Record<Readiness, string> = {
   ready: '#5dff9b',
   waiting: '#6fd6ff',

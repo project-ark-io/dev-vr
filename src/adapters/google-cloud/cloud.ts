@@ -3,6 +3,7 @@ import type { CloudAdapter } from '../../model/adapters.ts';
 import { serviceSchema, type Connection, type Service } from '../../model/schema.ts';
 import { parseSettings } from '../../workspace/config.ts';
 import { run } from '../command.ts';
+import { readActivity, type ActivityOf } from './activity.ts';
 import { readers, type Read, type Resource, type ResourceType } from './resources.ts';
 
 const types = Object.keys(readers) as [ResourceType, ...ResourceType[]];
@@ -56,11 +57,10 @@ export class GoogleCloud implements CloudAdapter {
   async listServices(): Promise<Service[]> {
     const { project, services } = this.#settings;
     const used = [...new Set(services.map(({ type }) => type))];
-    const found = new Map(
-      await Promise.all(
-        used.map(async (type) => [type, await readers[type](project, this.#read)] as const),
-      ),
-    );
+    const [found, activity] = await Promise.all([
+      byType(used, (type) => readers[type](project, this.#read)),
+      byType(used, (type) => readActivity(project, type, this.#read)),
+    ]);
     const listed = services.flatMap((entry) => {
       const all = found.get(entry.type) ?? [];
       const matches = new RegExp(`^(?:${entry.match})$`);
@@ -69,9 +69,9 @@ export class GoogleCloud implements CloudAdapter {
         entry.type,
         all.filter((item) => !mine.includes(item)),
       );
-      return mine.length ? [this.#service(entry, mine)] : [];
+      return mine.length ? [this.#service(entry, mine, activity.get(entry.type))] : [];
     });
-    return [...listed, ...this.#leftovers(found)];
+    return [...listed, ...this.#leftovers(found, activity)];
   }
 
   async listConnections(): Promise<Connection[]> {
@@ -79,13 +79,15 @@ export class GoogleCloud implements CloudAdapter {
   }
 
   /** Shows what no entry matched, so something new in the cloud is noticed, not hidden. */
-  #leftovers(found: Map<ResourceType, Resource[]>): Service[] {
+  #leftovers(
+    found: Map<ResourceType, Resource[]>,
+    activity: Map<ResourceType, ActivityOf>,
+  ): Service[] {
     return [...found].flatMap(([type, resources]) => {
       if (type === 'storage' || resources.length === 0) return [];
       const name = `Other ${products[type].label}`;
-      return [
-        this.#service({ id: `${this.#id}/other-${type}`, name, group: null, type }, resources),
-      ];
+      const entry = { id: `${this.#id}/other-${type}`, name, group: null, type };
+      return [this.#service(entry, resources, activity.get(type))];
     });
   }
 
@@ -97,6 +99,7 @@ export class GoogleCloud implements CloudAdapter {
       type,
     }: { id: string; name: string; group: string | null; type: ResourceType },
     resources: Resource[],
+    activityOf: ActivityOf | undefined,
   ): Service {
     const newest = resources.toSorted((a, b) =>
       (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
@@ -117,12 +120,17 @@ export class GoogleCloud implements CloudAdapter {
       // Many pieces can run different versions, so only a single one can name its own.
       version: many ? null : (newest?.version ?? null),
       parts: many ? resources.map((resource) => resource.name).sort() : [],
+      activity: activityOf?.(resources.map((resource) => resource.name)) ?? null,
       details: [
         { label: 'Product', value: products[type].label },
         ...(many ? [{ label: 'Contains', value: String(resources.length) }] : []),
       ],
     });
   }
+}
+
+async function byType<T>(types: ResourceType[], read: (type: ResourceType) => Promise<T>) {
+  return new Map(await Promise.all(types.map(async (type) => [type, await read(type)] as const)));
 }
 
 /** Gets a short-lived token from `gcloud` and keeps it only in memory. */

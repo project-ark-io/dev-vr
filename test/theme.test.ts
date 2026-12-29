@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { colors, healthColors, readinessColors, rowColors } from '../src/client/panels/theme.ts';
+import {
+  colors,
+  healthColors,
+  readinessColors,
+  rowColors,
+  shippingColors,
+  sky,
+} from '../src/client/panels/theme.ts';
 
 function brightness(hex: string): number {
   const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
@@ -15,6 +22,8 @@ function contrast(one: string, two: string): number {
 }
 
 it('keeps every text color readable on every background it is drawn on', () => {
+  // Stars are too small to sit behind a letter.
+  const behind = [sky.sun, sky.sunLow, sky.hills, sky.farHills];
   const pairs = [
     ...[
       colors.text,
@@ -22,8 +31,9 @@ it('keeps every text color readable on every background it is drawn on', () => {
       colors.line,
       ...Object.values(readinessColors),
       ...Object.values(healthColors),
+      ...Object.values(shippingColors),
     ].flatMap((ink) =>
-      [colors.space, colors.panel, colors.raised, colors.hover].map(
+      [colors.space, colors.panel, colors.raised, colors.hover, ...behind].map(
         (paper) => [ink, paper] as const,
       ),
     ),

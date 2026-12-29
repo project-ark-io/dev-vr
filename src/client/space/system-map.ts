@@ -111,7 +111,11 @@ export class SystemMap implements View {
 }
 
 /** Says when a cloud is missing, so its absent services are not mistaken for none. */
-export function cloudProblem({ services }: WorkspaceStore): string | null {
+export function cloudProblem({ services, staleSince }: WorkspaceStore): string | null {
+  if (staleSince !== null) {
+    const time = new Date(staleSince).toLocaleTimeString([], { timeStyle: 'short' });
+    return `Couldn't update. Showing ${time}`;
+  }
   if (services.status === 'failed') return "Couldn't load services. Choose Reload to try again.";
   if (services.status !== 'ready' || services.value.unreachable.length === 0) return null;
   return safeLine(`Couldn't reach ${services.value.unreachable.join(', ')}`);
