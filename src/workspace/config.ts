@@ -17,6 +17,18 @@ export const workspaceSchema = z.strictObject({
   systems: z.array(systemSchema).default([]),
   /** Connections no cloud reports, such as from one cloud to another. */
   connections: z.array(connectionSchema).default([]),
+  /** Which services each repo ships to, and the pipeline that ships it if there is one. */
+  ships: z
+    .array(
+      z.strictObject({
+        repoId: z.string().min(1),
+        serviceIds: z.array(z.string().min(1)).min(1),
+        pipeline: z.string().min(1).optional(),
+        /** The only folder these services are built from, when that is certain. */
+        folder: z.string().min(1).optional(),
+      }),
+    )
+    .default([]),
 });
 
 export type WorkspaceConfig = z.infer<typeof workspaceSchema>;

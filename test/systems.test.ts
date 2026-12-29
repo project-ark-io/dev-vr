@@ -19,6 +19,9 @@ const service = (id: string, group: string | null = null, health: Service['healt
     environment: 'prod',
     group,
     health,
+    updatedAt: null,
+    version: null,
+    parts: [],
     details: [],
   }) satisfies Service;
 const repo = (id: string) => ({ id, name: id });
@@ -62,15 +65,15 @@ describe('service columns', () => {
   it('puts callers left of everything they call', () => {
     const services = ['db', 'api', 'web'].map((id) => service(id));
     const connections = [wire('web', 'api'), wire('api', 'db'), wire('web', 'db')];
-    expect(ids(serviceColumns(services, connections))).toEqual([['web'], ['api'], ['db']]);
+    expect(ids(serviceColumns(services, connections, 4))).toEqual([['web'], ['api'], ['db']]);
   });
 
   it('places every service once, even in a loop or a long list', () => {
     const loop = ['a', 'b', 'c'].map((id) => service(id));
     const around = [wire('a', 'b'), wire('b', 'c'), wire('c', 'a'), wire('a', 'a')];
-    expect(ids(serviceColumns(loop, around))).toEqual([['a'], ['b'], ['c']]);
+    expect(ids(serviceColumns(loop, around, 4))).toEqual([['a'], ['b'], ['c']]);
     const many = Array.from({ length: 9 }, (_, index) => service(String(index)));
-    expect(serviceColumns(many, []).map((column) => column.length)).toEqual([4, 4, 1]);
+    expect(serviceColumns(many, [], 4).map((column) => column.length)).toEqual([4, 4, 1]);
   });
 });
 

@@ -46,7 +46,11 @@ export async function readPrivateNames(root: string): Promise<string[]> {
   return [...new Set(names.flat())];
 }
 
-/** Names come from workspace.json and from an optional private-names.txt beside it. */
+/**
+ * Names come from workspace.json and from an optional private-names.txt beside it. A repo can be
+ * called something as ordinary as "functions", so common-words.txt can excuse single plain words
+ * found in workspace.json. It never excuses anything in private-names.txt.
+ */
 async function namesInWorkspace(folder: string): Promise<string[]> {
   const listed = await readLines(join(folder, 'private-names.txt'));
   const config = (await readLines(join(folder, 'workspace.json'))).join('\n');
@@ -55,12 +59,20 @@ async function namesInWorkspace(folder: string): Promise<string[]> {
       `No private names found for a workspace in ${listFile}. Fix or remove its line.`,
     );
   }
-  return [...listed, ...(config ? configNames(JSON.parse(config)) : [])];
+  const common = await readLines(join(folder, 'common-words.txt'));
+  const odd = common.find((word) => !/^[a-z]+$/i.test(word));
+  if (odd) throw new Error('common-words.txt can only list single words made of letters.');
+  const excused = new Set(common.map((word) => word.toLowerCase()));
+  const found = config ? configNames(JSON.parse(config)) : [];
+  return [...listed, ...found.filter((name) => !excused.has(name.toLowerCase()))];
 }
+
+/** An adapter's name and its resource types are this app's own words, so they are not private. */
+const publicKeys = ['adapter', 'type'];
 
 export function configNames(value: unknown, key = ''): string[] {
   if (typeof value === 'string') {
-    return key !== 'adapter' && value.length >= shortestConfigName ? [value] : [];
+    return !publicKeys.includes(key) && value.length >= shortestConfigName ? [value] : [];
   }
   if (typeof value !== 'object' || value === null) return [];
   return Object.entries(value).flatMap(([childKey, child]) => configNames(child, childKey));

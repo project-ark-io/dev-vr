@@ -1,4 +1,5 @@
 import type {
+  DeploysReply,
   PullRequestReply,
   PullRequestsReply,
   ServicesReply,
@@ -7,11 +8,17 @@ import type {
 import type { Workspace } from '../workspace/open.ts';
 
 const pullRequestLimit = 50;
-const readTimeoutMs = 10_000;
+const readTimeoutMs = 20_000;
 
 export interface ApiReply {
   status: number;
-  body: WorkspaceReply | ServicesReply | PullRequestsReply | PullRequestReply | { error: string };
+  body:
+    | WorkspaceReply
+    | ServicesReply
+    | DeploysReply
+    | PullRequestsReply
+    | PullRequestReply
+    | { error: string };
 }
 
 const notFound: ApiReply = { status: 404, body: { error: 'Not found' } };
@@ -25,6 +32,9 @@ export async function answer(
   try {
     if (path === '/api/services') {
       return { status: 200, body: await readServices(workspace, timeoutMs) };
+    }
+    if (path === '/api/deploys') {
+      return { status: 200, body: await readDeploys(workspace, timeoutMs) };
     }
     return await withTimeout(route(workspace, path), timeoutMs);
   } catch {
@@ -53,8 +63,20 @@ async function route(workspace: Workspace, path: string): Promise<ApiReply> {
   return detail ? { status: 200, body: { workspaceId, detail } } : notFound;
 }
 
+const reuseMs = 5000;
+const recent = new WeakMap<Workspace, { reply: Promise<ServicesReply>; at: number }>();
+
+/** The map asks for services and deploys together, so both use one read of the clouds. */
+function readServices(workspace: Workspace, timeoutMs: number): Promise<ServicesReply> {
+  const last = recent.get(workspace);
+  if (last && Date.now() - last.at < reuseMs) return last.reply;
+  const reply = readClouds(workspace, timeoutMs);
+  recent.set(workspace, { reply, at: Date.now() });
+  return reply;
+}
+
 /** Each cloud is read on its own, so one that is slow or down never hides the others. */
-async function readServices(workspace: Workspace, timeoutMs: number): Promise<ServicesReply> {
+async function readClouds(workspace: Workspace, timeoutMs: number): Promise<ServicesReply> {
   const replies = await Promise.all(
     workspace.clouds.map(async ({ id, adapter }) => {
       const read = Promise.all([adapter.listServices(), adapter.listConnections()]);
@@ -70,6 +92,26 @@ async function readServices(workspace: Workspace, timeoutMs: number): Promise<Se
     connections: connections.filter(({ from, to }) => known.has(from) && known.has(to)),
     unreachable: replies.filter(({ read }) => !read).map(({ id }) => id),
   };
+}
+
+/** One link per repo and service. What can't be read is null, which the app shows as unknown. */
+async function readDeploys(workspace: Workspace, timeoutMs: number): Promise<DeploysReply> {
+  const { services } = await readServices(workspace, timeoutMs);
+  const links = workspace.ships.flatMap(({ repoId, serviceIds, pipeline, folder }) =>
+    services
+      .filter((service) => serviceIds.includes(service.id))
+      .map((service) => ({ repoId, service, pipeline, folder })),
+  );
+  const deploys = links.map(async ({ repoId, service, pipeline, folder }) => {
+    const { id: serviceId, updatedAt: at, version } = service;
+    const { codeHost } = workspace;
+    const orNull = <T>(read: Promise<T>) => withTimeout(read, timeoutMs).catch(() => null);
+    const found = !version && pipeline && at ? codeHost.findShipped(repoId, pipeline, at) : null;
+    const commit = version ?? (found && (await orNull(found)));
+    const waiting = at ? await orNull(codeHost.countSince(repoId, { commit, at, folder })) : null;
+    return { repoId, serviceId, commit, finishedAt: at, waiting };
+  });
+  return { workspaceId: workspace.id, deploys: await Promise.all(deploys) };
 }
 
 function decode(part: string | undefined): string | null {

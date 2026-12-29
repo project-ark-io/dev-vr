@@ -15,8 +15,12 @@ let browser: Browser;
 let page: Page;
 let errors: string[];
 
-const said = (text: string | RegExp) =>
-  page.locator('#live', { hasText: text }).waitFor({ state: 'attached' });
+/** Waits for an announcement. When it doesn't come, the error shows what was said instead. */
+async function said(text: string | RegExp): Promise<void> {
+  const live = page.locator('#live');
+  const found = live.filter({ hasText: text }).waitFor({ state: 'attached', timeout: 5000 });
+  await found.catch(async () => expect(await live.textContent()).toMatch(text));
+}
 
 beforeAll(async () => {
   server = spawn('node', ['src/server/main.ts', '--dev', '--port', '5191']);
@@ -49,13 +53,16 @@ const press = async (...keys: string[]) => {
 
 it('goes from the map into a system, a pull request and back, with the keyboard', async () => {
   await press('ArrowRight');
-  await said(/^Storefront\. 3 healthy/);
+  await said(/^Storefront\. System\. 3 healthy/);
   await press('Enter');
   await said('Inside Storefront');
   expect(page.url()).toBe(`${address}#/system/storefront`);
   await press('ArrowRight');
-  await said('web. Server. Healthy');
-  await press('ArrowRight', 'ArrowRight');
+  await said('storefront. Repo. 3 commits since shipping. 12 open');
+  await press('Enter');
+  await said(/^Inside storefront\. web: Version \w{7} · shipped .* · 3 commits since/);
+  expect(page.url()).toBe(`${address}#/system/storefront/repo/storefront`);
+  await press('ArrowDown');
   await said(/storefront: .* Ready to merge/);
   await press('Enter');
   await said(/^Opened /);
@@ -65,9 +72,11 @@ it('goes from the map into a system, a pull request and back, with the keyboard'
   await press('PageDown');
   await said(/^Rows (?!1–)/);
   await press('Escape');
-  expect(page.url()).toBe(`${address}#/system/storefront`);
+  expect(page.url()).toBe(`${address}#/system/storefront/repo/storefront`);
   await press('ArrowDown');
   await said(/storefront: .* Ready to merge/);
+  await press('Escape');
+  expect(page.url()).toBe(`${address}#/system/storefront`);
   await press('Escape');
   expect(page.url()).toBe(`${address}#/`);
 });
@@ -75,11 +84,13 @@ it('goes from the map into a system, a pull request and back, with the keyboard'
 it('opens a service and says what it talks to', async () => {
   await page.goto(`${address}#/system/orders`);
   await said('Inside Orders');
-  await press('ArrowRight', 'Enter');
+  await press('ArrowRight', 'ArrowRight');
+  await said('orders. Server. Healthy');
+  await press('Enter');
   await said(/^Opened orders\. Server\. Healthy.*Used by web\. Uses order-total, /);
   await page.reload();
   await said(/^Loaded /);
-  expect(page.url()).toBe(`${address}#/system/orders/a%2Forders`);
+  expect(page.url()).toBe(`${address}#/system/orders/service/a%2Forders`);
   await press('Escape');
   await said('Inside Orders');
 });
@@ -137,15 +148,17 @@ it('reviews a pull request by hand alone in the pretend headset', async () => {
   await page.waitForFunction(() => window.emulatedHeadset?.activeSession);
   await page.evaluate(() => (window.emulatedHeadset.primaryInputMode = 'hand'));
 
-  await pinch({ right: 0, up: 10 });
+  await pinch({ right: 5, up: 14 });
   await said('Inside Warehouse');
 
-  await pinch({ right: -19.2, up: 6.5 });
+  await pinch({ right: 5.4, up: 5 });
   await said(/^Opened warehouse\. Server/);
-  await pinch({ right: 23.2, up: 14.8 });
+  await pinch({ right: 23.2, up: 17.5 });
   await said('Inside Warehouse');
 
-  await pinch({ right: 17, up: 14 });
+  await pinch({ right: -20.9, up: -2 });
+  await said(/^Inside warehouse\. warehouse: Version not recorded/);
+  await pinch({ right: -10.9, up: 14 });
   await said(/^Opened Show order totals/);
   expect(page.url()).toContain('#/pr/warehouse/103');
 
@@ -158,6 +171,6 @@ it('reviews a pull request by hand alone in the pretend headset', async () => {
   expect(page.url()).toContain('#/pr/warehouse/103');
 
   await pinch({ right: 31.6, up: 17.9 });
-  await said('Inside Warehouse');
-  expect(page.url()).toMatch(/#\/system\/warehouse$/);
+  await said(/^Inside warehouse\. /);
+  expect(page.url()).toMatch(/#\/system\/warehouse\/repo\/warehouse$/);
 });

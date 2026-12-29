@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   connectionSchema,
+  deploySchema,
   pullRequestDetailSchema,
   pullRequestSchema,
   repoSchema,
@@ -36,6 +37,12 @@ export const pullRequestReply = z.strictObject({
   detail: pullRequestDetailSchema,
 });
 
+export const deploysReply = z.strictObject({
+  workspaceId: z.string(),
+  deploys: z.array(deploySchema),
+});
+
+export type DeploysReply = z.infer<typeof deploysReply>;
 export type WorkspaceReply = z.infer<typeof workspaceReply>;
 export type ServicesReply = z.infer<typeof servicesReply>;
 export type PullRequestsReply = z.infer<typeof pullRequestsReply>;

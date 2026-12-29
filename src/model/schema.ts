@@ -11,7 +11,7 @@ const count = z.number().int().nonnegative();
 export const repoSchema = z.strictObject({ id, name: label });
 
 export const checksState = z.enum(['passing', 'failing', 'running', 'none']);
-export const reviewState = z.enum(['approved', 'changes-requested', 'waiting']);
+export const reviewState = z.enum(['approved', 'changes-requested', 'waiting', 'not-required']);
 export const mergeState = z.enum(['clean', 'conflicts', 'unknown']);
 
 export const pullRequestSchema = z.strictObject({
@@ -51,11 +51,16 @@ export const pullRequestDetailSchema = z.strictObject({
 export const serviceSchema = z.strictObject({
   id,
   name: label,
-  kind: z.enum(['compute', 'function', 'database', 'queue', 'storage', 'other']),
+  kind: z.enum(['compute', 'function', 'database', 'queue', 'storage', 'website', 'other']),
   cloudId: id,
   environment: label,
   group: label.nullable(),
   health: z.enum(['healthy', 'degraded', 'down', 'unknown']),
+  /** When it last changed, and the commit it says it runs. Null when it doesn't say. */
+  updatedAt: z.iso.datetime().nullable().default(null),
+  version: z.string().min(7).nullable().default(null),
+  /** Names of the pieces when one service stands for many, such as a set of functions. */
+  parts: z.array(label).default([]),
   /** Anything specific to one cloud. The app shows these as text and never acts on them. */
   details: z.array(z.strictObject({ label, value: label })),
 });
@@ -70,12 +75,15 @@ export const systemSchema = z.strictObject({
 
 export const connectionSchema = z.strictObject({ from: id, to: id });
 
+/** What a repo last shipped to a service. */
 export const deploySchema = z.strictObject({
+  repoId: id,
   serviceId: id,
-  environment: label,
-  /** Null when the source did not record one. Show it as unknown; never guess. */
+  /** Null when nothing recorded it. Show it as unknown; never guess. */
   commit: z.string().min(7).nullable(),
   finishedAt: z.iso.datetime().nullable(),
+  /** Commits on the main branch since then. Null when that can't be told. */
+  waiting: count.nullable(),
 });
 
 export const agentSchema = z.strictObject({

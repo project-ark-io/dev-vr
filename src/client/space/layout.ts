@@ -5,7 +5,6 @@ export const eyeHeight = 1.5;
 export const cardsPerPage = 7;
 
 const degrees = Math.PI / 180;
-const columnAngle = 20 * degrees;
 const rowAngle = 5.6 * degrees;
 const topAngle = 14 * degrees;
 /** Metres from the viewer. Ready pull requests sit closest. */
@@ -41,26 +40,57 @@ export const footerPlace = (yaw: number): Place => row(yaw, cardsPerPage, distan
 export const cardPlace = (pullRequest: PullRequest, yaw: number, index: number): Place =>
   row(yaw, index, distance[readiness(pullRequest)]);
 
-const systemAngle = 17 * degrees;
-const serviceAngle = 15.5 * degrees;
-const serviceRowAngle = 13 * degrees;
-const gap = 3 * degrees;
+/** Angles each node takes up. */
+const full = { across: 15.5 * degrees, down: 14 * degrees, away: 1.9 };
+const small = { across: 12.5 * degrees, down: 10.6 * degrees, away: 1.75 };
+const gap = 4 * degrees;
+const reposAcross = 4;
 
-/** Systems in an arc, alternating high and low so the wires between them stay visible. */
-export function systemPlace(index: number, count: number): Place {
-  const height = count < 3 ? 0 : index % 2 ? -11 : 10;
-  return around(((count - 1) / 2 - index) * systemAngle, height * degrees, 1.7);
+/** Each system with its repos in rows underneath, side by side around the viewer. */
+export function mapLayout(repoCounts: number[]) {
+  const widths = repoCounts.map(
+    (count) => Math.max(20 * degrees, Math.min(count, reposAcross) * small.across) + gap,
+  );
+  let left = widths.reduce((sum, width) => sum + width, 0) / 2;
+  return repoCounts.map((count, at) => {
+    const width = widths[at] ?? 0;
+    const center = left - width / 2;
+    left -= width;
+    return {
+      system: around(center, 14 * degrees, 1.75),
+      repo: (index: number): Place => {
+        const row = Math.floor(index / reposAcross);
+        const inRow = Math.min(reposAcross, count - row * reposAcross);
+        const column = (index % reposAcross) - (inRow - 1) / 2;
+        return around(center - column * small.across, -4 * degrees - row * small.down, small.away);
+      },
+    };
+  });
 }
 
-/** Services on the left, then one column of pull requests per repo, centered together. */
-export function systemLayout(serviceColumns: number, repoColumns: number) {
-  const between = serviceColumns && repoColumns ? gap : 0;
-  const left = (serviceColumns * serviceAngle + between + repoColumns * columnAngle) / 2;
-  const reposLeft = left - serviceColumns * serviceAngle - between;
+/** Repos in columns on the left, then services in columns, centered together. */
+export function systemLayout(repos: number, columnsFor: (rows: number) => number[]) {
+  const roomy = { ...full, rows: 4 };
+  const crowded = repos > roomy.rows || columnsFor(roomy.rows).length > 3;
+  const size = crowded ? { ...small, rows: 5 } : roomy;
+  const { across, down, away, rows } = size;
+  const services = columnsFor(rows);
+  const repoColumns = Math.ceil(repos / rows);
+  const between = repos && services.length ? across * 0.7 : 0;
+  const left = ((repoColumns + services.length) * across + between) / 2;
+  const at = (start: number, column: number, row: number, count: number) =>
+    around(start - (column + 0.5) * across, ((count - 1) / 2 - row) * down - 2 * degrees, away);
   return {
-    repoYaw: (column: number) => reposLeft - (column + 0.5) * columnAngle,
-    servicePlace: (column: number, index: number, rows: number): Place =>
-      around(left - (column + 0.5) * serviceAngle, ((rows - 1) / 2 - index) * serviceRowAngle, 2),
+    small: crowded,
+    rows,
+    /** The first repos sit next to the services, since those are the ones that ship. */
+    repo: (index: number): Place => {
+      const fromRight = Math.floor(index / rows);
+      const count = Math.min(rows, repos - fromRight * rows);
+      return at(left, repoColumns - 1 - fromRight, index % rows, count);
+    },
+    service: (column: number, row: number): Place =>
+      at(left - repoColumns * across - between, column, row, services[column] ?? 1),
   };
 }
 

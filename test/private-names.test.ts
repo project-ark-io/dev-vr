@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { configNames, findPrivateNames, protectWorkspace } from '../scripts/private-names.ts';
+import {
+  configNames,
+  findPrivateNames,
+  protectWorkspace,
+  readPrivateNames,
+} from '../scripts/private-names.ts';
 
 let folder: string;
 let repo: string;
@@ -87,4 +92,15 @@ it('takes names from config but skips adapter names and short common values', ()
 it('matches whole names only', () => {
   expect(findPrivateNames('atlases', ['atlas'])).toEqual([]);
   expect(findPrivateNames('the-Atlas.', ['atlas'])).toEqual(['atlas']);
+});
+
+it('excuses only plain words that are listed, and never a listed private name', async () => {
+  const file = (name: string, text: string) => writeFileSync(join(folder, 'private', name), text);
+  file('workspace.json', JSON.stringify({ repos: ['functions', 'zebra-app', 'ledger'] }));
+  file('private-names.txt', 'ledger\n');
+  file('common-words.txt', 'Functions\nledger\n');
+  await protectWorkspace(repo, join(folder, 'private'));
+  expect(await readPrivateNames(repo)).toEqual(['ledger', 'zebra-app']);
+  file('common-words.txt', 'zebra-app\n');
+  await expect(readPrivateNames(repo)).rejects.toThrow(/single words/);
 });

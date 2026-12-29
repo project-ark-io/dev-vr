@@ -40,6 +40,7 @@ it('reads back the address it writes, and ignores a malformed one', () => {
     { ...home, pullRequest },
     { ...home, systemId: 'orders' },
     { ...home, systemId: 'orders', serviceId: 'arn:aws:x/orders db' },
+    { ...home, systemId: 'orders', repoId: 'orders-api' },
   ];
   for (const spot of spots) expect(readAddress(writeAddress(spot))).toEqual(spot);
   const broken = ['', '#/', '#/pr/shop/0', '#/pr/shop/x', '#/pr/shop', '#/pr/%E0%A4%A/1'];
@@ -64,6 +65,7 @@ function fakeSource(overrides: Partial<Source> = {}): Source {
       systems: [],
     }),
     services: async () => ({ workspaceId, services: [], connections: [], unreachable: [] }),
+    deploys: async () => ({ workspaceId, deploys: [] }),
     pullRequests: async (repoId) => {
       if (repoId === 'broken') throw new Error('offline');
       return { workspaceId, pullRequests: [ready], truncated: false };
@@ -138,6 +140,7 @@ describe('workspace store', () => {
           repos: workspaceId === 'one' ? [{ id: 'shop', name: 'shop' }] : [],
         }),
         services: async () => ({ workspaceId, services: [], connections: [], unreachable: [] }),
+        deploys: async () => ({ workspaceId, deploys: [] }),
         pullRequests: async () => ({ workspaceId, pullRequests: [ready], truncated: false }),
       }),
     );

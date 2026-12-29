@@ -1,5 +1,6 @@
 import type { RowKind } from '../text/rows.ts';
 import type { Readiness } from '../data/readiness.ts';
+import type { Shipping } from '../data/shipping.ts';
 import type { Health } from '../data/systems.ts';
 
 /** A terminal font for labels. It is small for its size, so draw.ts enlarges it. */
@@ -25,6 +26,13 @@ export const readinessColors: Record<Readiness, string> = {
   ready: '#5dff9b',
   waiting: '#6fd6ff',
   'needs-work': '#ff8f7a',
+};
+
+/** Commits waiting to ship, everything shipped, or not known. */
+export const shippingColors: Record<Shipping, string> = {
+  waiting: '#6fd6ff',
+  current: '#5dff9b',
+  unknown: colors.quiet,
 };
 
 export const healthColors: Record<Health, string> = {

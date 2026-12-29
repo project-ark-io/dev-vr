@@ -15,13 +15,17 @@ A system is a named part of the workspace: a list of repos, and the services who
 | `database` | Firestore database, Cloud SQL instance | DynamoDB table, RDS instance |
 | `queue`    | Pub/Sub topic or subscription          | SQS queue, SNS topic         |
 | `storage`  | Cloud Storage bucket                   | S3 bucket                    |
+| `website`  | Firebase Hosting site                  | Amplify app, CloudFront site |
 
 | Field                  | Google Cloud                | AWS                               |
 | ---------------------- | --------------------------- | --------------------------------- |
 | `cloudId`              | One configured project      | One configured account and region |
 | `id`                   | Resource name               | ARN                               |
 | `environment`, `group` | Set in the workspace config | Set in the workspace config       |
-| `health`               | Cloud Monitoring            | CloudWatch                        |
+| `health`               | The resource's own state    | The resource's own state          |
+| `updatedAt`            | Last update or release      | Last update                       |
+| `version`              | `source-commit` label       | `source-commit` tag               |
+| `parts`                | Functions grouped by name   | Functions grouped by name         |
 | `details`              | Revision, memory            | Task definition, memory           |
 
 ## Where they differ
@@ -29,6 +33,6 @@ A system is a named part of the workspace: a list of repos, and the services who
 - **Scope:** a Google Cloud project spans regions, while most AWS calls cover one region. The AWS adapter will need a list of regions.
 - **Size of a database:** Firestore holds many collections in one database, while DynamoDB has one resource per table. `group` keeps the map comparable.
 - **Connections:** neither cloud reports every dependency. Adapters report what they can read, and the workspace config can add the rest.
-- **Live version:** neither cloud reliably records a Git commit. `Deploy.commit` is null unless a deploy recorded one.
+- **Live version:** neither cloud reliably records a Git commit. `Deploy.commit` comes from the service's own label, or from the one pipeline run that was under way when the service changed. Otherwise it is null, shown as "not recorded", and never as up to date.
 
 These are expectations until both adapters pass the tests in [`test/contract/cloud.ts`](../test/contract/cloud.ts).
