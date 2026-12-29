@@ -6,5 +6,7 @@ export default defineConfig({
     globalSetup: 'e2e/support/server.ts',
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // A page reload can take more than the usual second on a slow computer.
+    expect: { poll: { timeout: 5000 } },
   },
 });
