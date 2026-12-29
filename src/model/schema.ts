@@ -94,6 +94,60 @@ export const agentSchema = z.strictObject({
   state: z.enum(['working', 'waiting', 'finished', 'unknown']),
 });
 
+/** A command line open on the server's computer. */
+export const terminalSchema = z.strictObject({
+  id,
+  name: label,
+  /** The program in front, such as a shell, an editor or an agent. */
+  program: label,
+  folder: label,
+  /** Names from the folder's own source control. Null when it has none. */
+  repo: label.nullable(),
+  branch: label.nullable(),
+});
+
+const color = z.string().regex(/^#[0-9a-f]{6}$/);
+
+/** Text with one style. Never holds control characters. */
+export const spanSchema = z.strictObject({
+  text: z.string(),
+  ink: color.nullable(),
+  paper: color.nullable(),
+});
+
+export const screenSchema = z.strictObject({
+  columns: count,
+  rows: count,
+  lines: z.array(z.array(spanSchema)),
+  cursor: z.strictObject({ column: count, row: count }).nullable(),
+});
+
+/** The only keys the app can press. Anything else has to be typed as text. */
+export const terminalKey = z.enum([
+  'enter',
+  'escape',
+  'tab',
+  'up',
+  'down',
+  'left',
+  'right',
+  'backspace',
+  'interrupt',
+]);
+
+/** One line of visible text, a key, or both: the text first, then the key. */
+export const terminalInput = z
+  .strictObject({
+    text: z
+      .string()
+      .min(1)
+      .max(4000)
+      .regex(/^[^\p{Cc}\u2028\u2029]*$/u, 'Use one line without control characters')
+      .optional(),
+    key: terminalKey.optional(),
+  })
+  .refine(({ text, key }) => text !== undefined || key !== undefined, 'Nothing to send');
+
 export type Repo = z.infer<typeof repoSchema>;
 export type PullRequest = z.infer<typeof pullRequestSchema>;
 export type ChangedFile = z.infer<typeof changedFileSchema>;
@@ -103,3 +157,8 @@ export type Service = z.infer<typeof serviceSchema>;
 export type Connection = z.infer<typeof connectionSchema>;
 export type Deploy = z.infer<typeof deploySchema>;
 export type Agent = z.infer<typeof agentSchema>;
+export type Terminal = z.infer<typeof terminalSchema>;
+export type Span = z.infer<typeof spanSchema>;
+export type Screen = z.infer<typeof screenSchema>;
+export type TerminalKey = z.infer<typeof terminalKey>;
+export type TerminalInput = z.infer<typeof terminalInput>;

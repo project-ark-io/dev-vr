@@ -14,6 +14,8 @@ export const workspaceSchema = z.strictObject({
   name: z.string().min(1),
   codeHost: source,
   clouds: z.array(source.extend({ id: z.string().min(1) })),
+  /** Leave out to have no terminals at all. */
+  terminals: source.optional(),
   systems: z.array(systemSchema).default([]),
   /** Connections no cloud reports, such as from one cloud to another. */
   connections: z.array(connectionSchema).default([]),

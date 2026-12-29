@@ -2,6 +2,9 @@ import { App } from './app.ts';
 import { serverSource } from './data/source.ts';
 import { WorkspaceStore } from './data/store.ts';
 import { connectKeyboard } from './keyboard.ts';
+import { serverCalls } from './terminals/calls.ts';
+import { connectTerminalControls } from './terminals/controls.ts';
+import { TerminalStore } from './terminals/store.ts';
 import { connectHands } from './space/hands.ts';
 import { connectMouse } from './space/mouse.ts';
 import { Stage } from './space/stage.ts';
@@ -28,7 +31,9 @@ const stage = new Stage(canvas, (seconds) => {
 });
 updateHands = connectHands(stage);
 const store = new WorkspaceStore(serverSource);
-const app = new App(store, stage.space, announce);
+const terminals = new TerminalStore(serverCalls);
+const controls = connectTerminalControls(terminals, announce);
+const app = new App({ store, terminals, controls }, stage.space, announce);
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 animate = (seconds) => {
   if (!stillness.matches) app.animate(seconds);

@@ -20,9 +20,17 @@ export interface Spot {
   repoId: string | null;
   serviceId: string | null;
   pullRequest: OpenPullRequest | null;
+  /** The list of terminals, or one of them. */
+  terminals: { id: string | null } | null;
 }
 
-export const home: Spot = { systemId: null, repoId: null, serviceId: null, pullRequest: null };
+export const home: Spot = {
+  systemId: null,
+  repoId: null,
+  serviceId: null,
+  pullRequest: null,
+  terminals: null,
+};
 
 export type Change =
   | { kind: 'workspace' }
@@ -133,7 +141,8 @@ export class WorkspaceStore {
       const moved =
         spot.systemId !== before.systemId ||
         spot.serviceId !== before.serviceId ||
-        spot.repoId !== before.repoId;
+        spot.repoId !== before.repoId ||
+        spot.terminals?.id !== before.terminals?.id;
       if (moved) this.#tell({ kind: 'open' });
       return;
     }

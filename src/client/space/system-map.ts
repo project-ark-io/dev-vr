@@ -6,9 +6,10 @@ import type { Panel } from '../panels/panel.ts';
 import { shippingColors } from '../panels/theme.ts';
 import { createTitle } from '../panels/toolbar.ts';
 import { safeLine } from '../text/safe.ts';
+import type { TerminalStore } from '../terminals/store.ts';
 import { Graph, type GraphWire } from './graph.ts';
-import { repoItem, repoItemId, systemItem } from './items.ts';
-import { around, mapLayout, type Place } from './layout.ts';
+import { repoItem, repoItemId, systemItem, terminalsItem } from './items.ts';
+import { around, mapLayout, terminalsPlace, type Place } from './layout.ts';
 import type { View } from './view.ts';
 
 type Go = (spot: Partial<Spot>) => void;
@@ -17,12 +18,18 @@ type Go = (spot: Partial<Spot>) => void;
 export class SystemMap implements View {
   readonly group = new Group();
   readonly #store: WorkspaceStore;
+  readonly #terminals: TerminalStore;
   readonly #go: Go;
   readonly #graph: Graph;
   readonly #title: Panel;
 
-  constructor(store: WorkspaceStore, textScale: () => number, go: Go) {
+  constructor(
+    { store, terminals }: { store: WorkspaceStore; terminals: TerminalStore },
+    textScale: () => number,
+    go: Go,
+  ) {
     this.#store = store;
+    this.#terminals = terminals;
     this.#go = go;
     this.#graph = new Graph(textScale);
     this.#title = createTitle(() => this.#heading());
@@ -48,6 +55,11 @@ export class SystemMap implements View {
         ),
       ];
     });
+    if (this.#terminals.lock.offered && systems.length > 0) {
+      const place = terminalsPlace(systems.map(({ repos }) => repos.length));
+      const press = () => this.#go({ terminals: { id: null } });
+      items.push(terminalsItem(this.#terminals, { place, press }));
+    }
     const { services } = store;
     const connections = services.status === 'ready' ? services.value.connections : [];
     const calls = systemLinks(systems, connections).map(({ from, to }) => ({

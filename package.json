@@ -21,10 +21,12 @@
     "test": "vitest run",
     "verify": "npm run lint && npm run typecheck && npm test",
     "dev": "node src/server/main.ts --dev",
+    "passkey": "node scripts/passkey.ts",
     "test:space": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {
     "@fontsource/vt323": "6.0.1",
+    "@simplewebauthn/server": "14.2.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -4,7 +4,7 @@ A VR space for developers: see the pull requests about to merge, the agents work
 
 ![A made-up workspace as a map: glowing wireframe systems, with the repos that ship to each one underneath](docs/space.png)
 
-**Status: early development.** You can explore systems in VR: see which repos ship to which services, what is waiting to ship, and read a pull request's diff. It reads GitHub and Google Cloud; AWS, agents and terminals are not built yet. It hasn't been tried on a real headset.
+**Status: early development.** You can explore systems in VR: see which repos ship to which services, what is waiting to ship, and read a pull request's diff. It reads GitHub and Google Cloud; You can also read and type into tmux terminals behind a passkey. AWS and agents are not built yet. It hasn't been tried on a real headset.
 
 ## Set up
 
@@ -21,7 +21,7 @@ Open http://localhost:5180. You can use it with a mouse and keyboard, or choose 
 
 ## Use a real headset
 
-A headset needs an HTTPS address, and the app has no login of its own. Put it behind a gateway that:
+A headset needs an HTTPS address, and the app has no login of its own except the [lock on terminals](#terminals). Put it behind a gateway that:
 
 - signs people in, and replaces any `X-Gateway-User` header with the signed-in person's email
 - sends requests for one address to port 5180 on this computer
@@ -33,6 +33,20 @@ npm start -- --address vr.lab.example.com
 ```
 
 `dev-gateway.json` holds the name and port for the maintainers' own gateway.
+
+## Terminals
+
+A terminal can do anything you can, so signing in at the gateway is not enough. This computer has its own lock, opened with a passkey: your fingerprint, face or PIN. Each passkey works for one person at one address.
+
+1. On this computer, run `npm run passkey -- add` to get a one-time code. It works for 10 minutes.
+2. Open the app, before entering VR, and enter the code under **Terminal setup code**.
+3. After that, choose **Unlock terminals** and then enter VR.
+
+They lock again after 30 minutes without use, after 8 hours, when you choose **Lock terminals**, and when the server restarts. Typing and keys are only prepared at first; a second press sends them.
+
+`npm run passkey -- list` shows your passkeys, and `remove <number>` removes one and locks whatever it had open. `~/.config/dev-vr/activity.log` records each unlock and each time something is sent, but never the text. [Why it works this way](docs/adr/0002-terminals-behind-a-passkey.md).
+
+To turn terminals on, add `"terminals": { "adapter": "tmux", "settings": {} }` to your `workspace.json`.
 
 ## Check your changes
 
@@ -51,12 +65,13 @@ npm start -- --workspace /path/to/private/folder
 
 The folder needs a `workspace.json`; copy [the sample](samples/workspace/workspace.json) to start. Its `systems` list says which repos and service groups belong together; anything left out appears under "Everything else". Keep it outside this repo.
 
-It can use these sources, which only ever read:
+It can use these sources. All but `tmux` only ever read:
 
 | Adapter        | Reads                                                                       | Signs in with |
 | -------------- | --------------------------------------------------------------------------- | ------------- |
 | `github`       | Pull requests, workflow runs, commits                                       | `gh`          |
 | `google-cloud` | Cloud Run, functions, App Engine, Hosting, Firestore, names of file storage | `gcloud`      |
+| `tmux`         | Open terminals, and types into them once unlocked                           | Nothing       |
 
 Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.
 

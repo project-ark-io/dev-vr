@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Service } from '../../model/schema.ts';
 import { colors } from '../panels/theme.ts';
 
-export type ShapeKind = Service['kind'] | 'system' | 'repo';
+export type ShapeKind = Service['kind'] | 'system' | 'repo' | 'terminal';
 
 const box = (width: number, height: number, depth: number) => new BoxGeometry(width, height, depth);
 const solids: Record<ShapeKind, () => BufferGeometry> = {
@@ -34,6 +34,12 @@ const solids: Record<ShapeKind, () => BufferGeometry> = {
   /** A stack of disks. */
   repo: () =>
     mergeGeometries([-0.05, 0, 0.05].map((y) => box(0.15, 0.028, 0.15).translate(0, y, 0))),
+  /** A screen on a stand. */
+  terminal: () =>
+    mergeGeometries([
+      box(0.18, 0.12, 0.03).translate(0, 0.02, 0),
+      box(0.09, 0.02, 0.07).translate(0, -0.07, 0),
+    ]),
   other: () => new TetrahedronGeometry(0.1),
 };
 const edgeRadius = 0.0022;

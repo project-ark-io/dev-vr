@@ -40,10 +40,12 @@ body {
   margin: 0;
   color: #cfa972;
 }
+/* Still there in VR, because focusing its text field opens the headset's keyboard. */
 .presenting #bar {
-  display: none;
+  opacity: 0;
+  pointer-events: none;
 }
-#enter {
+#bar button {
   min-height: 44px;
   padding: 0 18px;
   border: 0;
@@ -52,7 +54,8 @@ body {
   font: inherit;
   cursor: pointer;
 }
-#enter:focus-visible {
+#bar button:focus-visible,
+input:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
@@ -62,4 +65,27 @@ body {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid #cfa972;
+  background: #0c0906;
+  color: #ffeccb;
+  font: inherit;
+}
+#typing {
+  flex: 1;
+}
+#typing:not([hidden]) ~ #help {
+  display: none;
+}
+#line {
+  flex: 1;
 }
