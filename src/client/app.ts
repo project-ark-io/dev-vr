@@ -16,6 +16,8 @@ import { TerminalScreens, type TerminalControls } from './terminals/screens.ts';
 import type { TerminalStore } from './terminals/store.ts';
 
 const textScales = [0.85, 1, 1.2, 1.4];
+/** Taller than the others, so it sits a little lower to stay clear of the title. */
+const servicePlace = { x: 0, y: eyeHeight - 0.06, z: -1.25, yaw: 0, pitch: 0 };
 const inFront = { x: 0, y: eyeHeight, z: -1.25, yaw: 0, pitch: 0 };
 
 export interface AppParts {
@@ -229,7 +231,7 @@ export class App {
       const text = waiting ? 'Loading service…' : "Couldn't find this service";
       this.#service = createMessage(text, waiting ? null : () => this.close(), 'Go back');
     }
-    if (this.#service) this.#space.add(this.#service.moveTo(inFront).mesh);
+    if (this.#service) this.#space.add(this.#service.moveTo(servicePlace).mesh);
   }
 
   #showMessage(): void {

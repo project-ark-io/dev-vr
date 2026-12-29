@@ -1,4 +1,5 @@
 import type { Repo, Service } from '../../model/schema.ts';
+import { activityText, sparksFor } from '../data/activity.ts';
 import type { WorkspaceStore } from '../data/store.ts';
 import { deploysOf, shippingText, worstShipping } from '../data/shipping.ts';
 import { healthLabels, healthText, pullRequestText, worstHealth } from '../data/systems.ts';
@@ -49,18 +50,20 @@ export function serviceItem(
   service: Service,
   { place, small, press }: { place: Place; small: boolean; press: () => void },
 ): GraphItem {
-  const { id, name, kind, health, parts } = service;
+  const { id, name, kind, health, parts, activity } = service;
   const what = parts.length ? `${kindLabels[kind]} ×${parts.length}` : kindLabels[kind];
-  const lines = [healthLabels[health], what];
+  const lines = [healthLabels[health], activity ? activityText(activity) : what];
+  const busy = activity ? `. ${activityText(activity)} in the last day` : '';
   return {
     id: serviceItemId(id),
     kind,
     small,
     place,
     press,
+    sparks: sparksFor(service),
     tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
     label: () => ({ name: safeLine(name), lines, color: healthColors[health], health }),
-    describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}`,
+    describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}${busy}`,
   };
 }
 
@@ -103,6 +106,8 @@ export function systemItem(
     small: false,
     place,
     press,
+    /** As busy as its busiest service, since different units can't be added up. */
+    sparks: Math.max(0, ...system.services.map(sparksFor)),
     tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
     label: () => ({
       name: safeLine(system.name),

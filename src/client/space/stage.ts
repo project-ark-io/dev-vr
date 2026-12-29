@@ -10,6 +10,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { colors } from '../panels/theme.ts';
+import { Backdrop } from './backdrop.ts';
 import { eyeHeight } from './layout.ts';
 
 const maxPitch = 1.2;
@@ -21,6 +22,7 @@ export class Stage {
   readonly camera = new PerspectiveCamera(60, 1, 0.05, 50);
   /** Moves as one, so the space can be placed in front of a seated or standing viewer. */
   readonly space = new Group();
+  readonly #backdrop = new Backdrop();
   #yaw = 0;
   #pitch = 0;
   #needsPlacing = false;
@@ -32,7 +34,11 @@ export class Stage {
     this.scene.background = new Color(colors.space);
     // The floor grid fades into the dark, so it never ends in a hard edge.
     this.scene.fog = new Fog(colors.space, 3, 16);
-    this.scene.add(this.space, new GridHelper(40, 40, colors.line, colors.dim));
+    this.scene.add(
+      this.#backdrop.group,
+      this.space,
+      new GridHelper(40, 40, colors.line, colors.dim),
+    );
     this.camera.position.set(0, eyeHeight, 0);
     this.camera.rotation.order = 'YXZ';
     addEventListener('resize', () => this.#resize());
@@ -73,6 +79,7 @@ export class Stage {
     const forward = new Vector3(0, 0, -1).applyQuaternion(turn);
     this.space.position.set(position.x, position.y - eyeHeight, position.z);
     this.space.rotation.y = Math.atan2(-forward.x, -forward.z);
+    this.#backdrop.place(position, this.space.rotation.y);
     this.#needsPlacing = false;
   }
 
@@ -80,6 +87,7 @@ export class Stage {
   #resetView(): void {
     this.space.position.set(0, 0, 0);
     this.space.rotation.y = 0;
+    this.#backdrop.place({ x: 0, z: 0 }, 0);
     this.camera.position.set(0, eyeHeight, 0);
     this.camera.scale.set(1, 1, 1);
     this.look(0, 0);

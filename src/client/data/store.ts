@@ -51,12 +51,16 @@ export class WorkspaceStore {
   services: Load<ServicesReply> = loading;
   deploys: Load<DeploysReply> = loading;
   spot: Spot = home;
+  /** When everything was last read, if a refresh has failed since. What shows is that old. */
+  staleSince: number | null = null;
 
   readonly #source: Source;
   readonly #listeners = new Set<(change: Change) => void>();
   #session = new AbortController();
   #detailRequest = new AbortController();
   #workspaceId: string | null = null;
+  #readAt = 0;
+  readonly #behind = new Set<string>();
 
   constructor(source: Source) {
     this.#source = source;
@@ -80,6 +84,9 @@ export class WorkspaceStore {
     this.services = loading;
     this.deploys = loading;
     this.detail = loading;
+    this.staleSince = null;
+    this.#behind.clear();
+    this.#readAt = Date.now();
     this.#tell({ kind: 'workspace' });
     const reply = await settle(this.#source.workspace(signal));
     if (signal.aborted) return;
@@ -123,6 +130,51 @@ export class WorkspaceStore {
     if (signal.aborted || this.#switched(reply)) return;
     this.pullRequests.set(repoId, reply);
     this.#tell({ kind: 'repo', repoId });
+  }
+
+  /** Reads again without clearing the screen. A part that fails keeps what it had. */
+  async refreshServices(): Promise<void> {
+    const { signal } = this.#session;
+    const reply = await settle(this.#source.services(signal));
+    if (signal.aborted || this.#switched(reply)) return;
+    const before = this.services;
+    // A cloud that stops answering must not take its services off the map.
+    const lost =
+      reply.status === 'ready' &&
+      before.status === 'ready' &&
+      reply.value.unreachable.some((id) => !before.value.unreachable.includes(id));
+    const latest = lost ? failed : reply;
+    this.#replace({ kind: 'services' }, before, latest, (value) => (this.services = value));
+  }
+
+  async refreshCode(): Promise<void> {
+    const { signal } = this.#session;
+    const deploys = async () => {
+      const reply = await settle(this.#source.deploys(signal));
+      if (signal.aborted || this.#switched(reply)) return;
+      this.#replace({ kind: 'deploys' }, this.deploys, reply, (value) => (this.deploys = value));
+    };
+    const repo = async (repoId: string) => {
+      const reply = await settle(this.#source.pullRequests(repoId, signal));
+      if (signal.aborted || this.#switched(reply)) return;
+      const before = this.pullRequests.get(repoId) ?? loading;
+      const use = (value: typeof before) => this.pullRequests.set(repoId, value);
+      this.#replace({ kind: 'repo', repoId }, before, reply, use);
+    };
+    await Promise.all([deploys(), ...[...this.pullRequests.keys()].map(repo)]);
+  }
+
+  /** Uses a newer reply if it differs, and keeps track of how old the oldest part is. */
+  #replace<T>(change: Change, before: Load<T>, reply: Load<T>, use: (value: Load<T>) => void) {
+    const part = JSON.stringify(change);
+    const wasStale = this.staleSince;
+    if (reply.status === 'ready') this.#behind.delete(part);
+    else if (before.status === 'ready') this.#behind.add(part);
+    if (this.#behind.size === 0) [this.#readAt, this.staleSince] = [Date.now(), null];
+    else this.staleSince ??= this.#readAt;
+    const isNew = reply.status === 'ready' && JSON.stringify(before) !== JSON.stringify(reply);
+    if (isNew) use(reply);
+    if (isNew || wasStale !== this.staleSince) this.#tell(change);
   }
 
   /** Opens or closes a pull request without leaving the system it was opened from. */

@@ -67,7 +67,15 @@
                 "value": "512 MB"
               }
             ],
-            "updatedAt": "2026-01-02T12:00:00Z"
+            "updatedAt": "2026-01-02T12:00:00Z",
+            "activity": {
+              "unit": "requests",
+              "hours": [
+                87, 57, 46, 36, 40, 65, 114, 153, 201, 205, 284, 296, 317, 333, 366, 492, 468, 443,
+                408, 286, 259, 243, 199, 156
+              ],
+              "errors": 9
+            }
           },
           {
             "id": "a/search",
@@ -82,7 +90,15 @@
                 "value": "Cloud Functions"
               }
             ],
-            "updatedAt": "2026-01-03T12:00:00Z"
+            "updatedAt": "2026-01-03T12:00:00Z",
+            "activity": {
+              "unit": "runs",
+              "hours": [
+                35, 17, 16, 14, 15, 18, 30, 35, 66, 82, 88, 93, 131, 126, 148, 148, 128, 118, 117,
+                98, 75, 66, 63, 35
+              ],
+              "errors": 0
+            }
           },
           {
             "id": "a/images",
@@ -112,7 +128,15 @@
                 "value": "Cloud Run"
               }
             ],
-            "updatedAt": "2026-01-05T12:00:00Z"
+            "updatedAt": "2026-01-05T12:00:00Z",
+            "activity": {
+              "unit": "requests",
+              "hours": [
+                18, 16, 10, 10, 11, 14, 26, 27, 40, 46, 67, 67, 78, 98, 87, 97, 109, 75, 68, 66, 70,
+                55, 37, 29
+              ],
+              "errors": 2
+            }
           },
           {
             "id": "a/total",
@@ -127,7 +151,15 @@
                 "value": "Cloud Functions"
               }
             ],
-            "updatedAt": "2026-01-06T12:00:00Z"
+            "updatedAt": "2026-01-06T12:00:00Z",
+            "activity": {
+              "unit": "runs",
+              "hours": [
+                12, 9, 6, 6, 8, 11, 15, 23, 21, 30, 47, 52, 50, 66, 62, 68, 54, 49, 51, 40, 38, 39,
+                24, 16
+              ],
+              "errors": 0
+            }
           },
           {
             "id": "a/orders-db",
@@ -142,7 +174,15 @@
                 "value": "Firestore"
               }
             ],
-            "updatedAt": "2026-01-07T12:00:00Z"
+            "updatedAt": "2026-01-07T12:00:00Z",
+            "activity": {
+              "unit": "reads",
+              "hours": [
+                171, 125, 116, 85, 95, 121, 249, 284, 345, 408, 493, 605, 837, 727, 723, 897, 797,
+                1014, 663, 706, 666, 477, 466, 290
+              ],
+              "errors": null
+            }
           },
           {
             "id": "a/events",
@@ -172,7 +212,14 @@
                 "value": "Cloud Run"
               }
             ],
-            "updatedAt": "2026-01-09T12:00:00Z"
+            "updatedAt": "2026-01-09T12:00:00Z",
+            "activity": {
+              "unit": "requests",
+              "hours": [
+                5, 3, 2, 2, 2, 4, 6, 7, 8, 11, 13, 15, 17, 24, 19, 18, 25, 21, 23, 16, 17, 13, 11, 8
+              ],
+              "errors": 0
+            }
           },
           {
             "id": "a/mailer",
@@ -187,7 +234,12 @@
                 "value": "Cloud Functions"
               }
             ],
-            "updatedAt": "2026-01-10T12:00:00Z"
+            "updatedAt": "2026-01-10T12:00:00Z",
+            "activity": {
+              "unit": "runs",
+              "hours": [2, 1, 1, 1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 7, 9, 9, 6, 8, 7, 6, 4, 4, 2],
+              "errors": 1
+            }
           },
           {
             "id": "a/outbox",
@@ -263,7 +315,15 @@
                 "value": "ECS"
               }
             ],
-            "updatedAt": "2026-01-12T12:00:00Z"
+            "updatedAt": "2026-01-12T12:00:00Z",
+            "activity": {
+              "unit": "requests",
+              "hours": [
+                13, 8, 5, 4, 6, 8, 12, 18, 18, 21, 37, 30, 48, 38, 53, 53, 54, 46, 48, 33, 34, 25,
+                24, 17
+              ],
+              "errors": 0
+            }
           },
           {
             "id": "b/pick-list",
@@ -278,7 +338,15 @@
                 "value": "Lambda"
               }
             ],
-            "updatedAt": "2026-01-13T12:00:00Z"
+            "updatedAt": "2026-01-13T12:00:00Z",
+            "activity": {
+              "unit": "runs",
+              "hours": [
+                7, 5, 3, 2, 4, 5, 8, 10, 11, 16, 22, 23, 21, 32, 33, 25, 30, 27, 29, 21, 18, 16, 15,
+                8
+              ],
+              "errors": 57
+            }
           },
           {
             "id": "b/stock-db",
@@ -293,7 +361,15 @@
                 "value": "DynamoDB"
               }
             ],
-            "updatedAt": "2026-01-14T12:00:00Z"
+            "updatedAt": "2026-01-14T12:00:00Z",
+            "activity": {
+              "unit": "reads",
+              "hours": [
+                61, 52, 41, 31, 35, 57, 80, 83, 155, 150, 190, 273, 261, 326, 265, 356, 266, 250,
+                269, 225, 210, 198, 146, 81
+              ],
+              "errors": null
+            }
           },
           {
             "id": "b/pick-queue",
@@ -324,7 +400,10 @@
       }
     }
   ],
-  "terminals": { "adapter": "sample", "settings": {} },
+  "terminals": {
+    "adapter": "sample",
+    "settings": {}
+  },
   "systems": [
     {
       "id": "storefront",

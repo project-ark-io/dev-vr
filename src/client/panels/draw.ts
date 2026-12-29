@@ -52,20 +52,25 @@ export interface TextStyle {
   size: number;
   color?: string;
   align?: CanvasTextAlign;
+  /** A dark edge, for text with nothing behind it but the scene. */
+  halo?: boolean;
 }
 
 /** Draws one line, centered on `y` and shortened to fit. */
 export function drawText(context: Context, text: string, style: TextStyle): void {
-  const { x, y, width, size, color = colors.text, align = 'left' } = style;
+  const { x, y, width, size, color = colors.text, align = 'left', halo = false } = style;
   context.font = `${Math.round(size * enlarge)}px ${terminal}`;
   context.fillStyle = color;
   context.textAlign = align;
   context.textBaseline = 'middle';
-  context.fillText(
-    shorten(text, width, (part) => context.measureText(part).width),
-    x,
-    y,
-  );
+  const line = shorten(text, width, (part) => context.measureText(part).width);
+  if (halo) {
+    context.lineWidth = 12;
+    context.lineJoin = 'round';
+    context.strokeStyle = colors.space;
+    context.strokeText(line, x, y);
+  }
+  context.fillText(line, x, y);
 }
 
 /** A circle, a square or a triangle, so readiness never depends on color alone. */

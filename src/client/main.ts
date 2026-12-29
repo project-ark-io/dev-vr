@@ -1,4 +1,5 @@
 import { App } from './app.ts';
+import { Refresher } from './data/refresh.ts';
 import { serverSource } from './data/source.ts';
 import { WorkspaceStore } from './data/store.ts';
 import { connectKeyboard } from './keyboard.ts';
@@ -80,5 +81,15 @@ async function loadFont(): Promise<void> {
   await Promise.race([document.fonts.load('32px VT323').catch(() => {}), tooLong]);
 }
 
-void loadFont().then(() => app.start());
+const refreshCheckMs = 10_000;
+
+void loadFont().then(() => {
+  app.start();
+  const refresher = new Refresher(store, Date.now());
+  setInterval(() => {
+    // Some browsers call the page hidden while it is being used in VR.
+    const watched = !document.hidden || stage.renderer.xr.isPresenting;
+    if (watched) void refresher.tick(Date.now());
+  }, refreshCheckMs);
+});
 void offerVr();

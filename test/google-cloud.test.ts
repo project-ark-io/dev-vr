@@ -15,6 +15,29 @@ const service = (name: string, labels: Record<string, string>) => ({
   terminalCondition: { state: 'CONDITION_SUCCEEDED' },
 });
 
+/** Two runs an hour ago and three now, one of them failed. Only functions have any. */
+function traffic(query: URLSearchParams) {
+  if (!query.get('filter')?.includes('cloudfunctions')) return {};
+  const end = Date.parse(query.get('interval.endTime') ?? '');
+  const point = (hoursAgo: number, count: number) => ({
+    interval: { endTime: new Date(end - hoursAgo * 3_600_000).toISOString() },
+    value: { int64Value: String(count) },
+  });
+  const series = (name: string, status: string, points: object[]) => ({
+    metric: { labels: { status } },
+    resource: { labels: { function_name: name } },
+    points,
+  });
+  return {
+    timeSeries: [
+      series('orderTotal', 'ok', [point(0, 1), point(1, 2)]),
+      series('orderList', 'error', [point(0, 1)]),
+      series('orderList', 'ok', [point(0, 1), point(30, 9)]),
+      series('somethingElse', 'ok', [point(0, 500)]),
+    ],
+  };
+}
+
 /** Answers like Google Cloud, from made-up data. The functions come in two pages. */
 async function read(url: string): Promise<unknown> {
   const { hostname, pathname, searchParams } = new URL(url);
@@ -47,6 +70,7 @@ async function read(url: string): Promise<unknown> {
     const old = { createTime: '2025-01-01T00:00:00Z', servingStatus: 'STOPPED' };
     return { versions: [old, { createTime: updateTime, servingStatus: 'SERVING' }] };
   }
+  if (hostname.startsWith('monitoring')) return traffic(searchParams);
   return { items: [{ name: 'shop-files' }] };
 }
 
@@ -101,4 +125,27 @@ it('does not claim health or dates it was not given', async () => {
 it('rejects a project name that could change the address it reads', () => {
   const bad = { ...settings, project: 'shop/../other' };
   expect(() => GoogleCloud.fromSettings('shop', bad, read)).toThrow(/project/);
+});
+
+it('adds up the traffic of grouped functions, and tells quiet from unmeasured', async () => {
+  const services = await open().listServices();
+  const activity = (id: string) => services.find((item) => item.id === id)?.activity;
+  const quiet = Array.from({ length: 22 }, () => 0);
+  expect(activity('orders')).toEqual({ unit: 'runs', hours: [...quiet, 2, 3], errors: 1 });
+  expect(activity('web')).toEqual({ unit: 'requests', hours: [...quiet, 0, 0], errors: 0 });
+  expect(activity('data')).toMatchObject({ unit: 'reads', errors: null });
+  expect(activity('files')).toBeNull();
+});
+
+it('keeps every service when traffic is refused or cut short', async () => {
+  const replies = [
+    () => Promise.reject(new Error('refused')),
+    async () => ({ timeSeries: [], nextPageToken: 'more' }),
+  ];
+  for (const reply of replies) {
+    const source = (url: string) => (url.includes('//monitoring.') ? reply() : read(url));
+    const services = await GoogleCloud.fromSettings('shop', settings, source).listServices();
+    expect(services).toHaveLength((await open().listServices()).length);
+    expect(services.every(({ activity }) => activity === null)).toBe(true);
+  }
 });

@@ -1,8 +1,10 @@
 import type { Connection, Deploy, Repo, Service } from '../../model/schema.ts';
+import { activityText } from '../data/activity.ts';
 import { deployText, shippingOf } from '../data/shipping.ts';
 import { healthLabels } from '../data/systems.ts';
 import { kindLabels } from '../space/items.ts';
 import { safeLine } from '../text/safe.ts';
+import { drawActivity } from './activity.ts';
 import { drawBox, drawButton, drawHealth, drawText } from './draw.ts';
 import { Panel, type Region } from './panel.ts';
 import { colors, healthColors, shippingColors } from './theme.ts';
@@ -21,9 +23,10 @@ export interface ServiceActions {
   openRepo: (repoId: string) => void;
 }
 
-const size = { width: 1.3, height: 1, pixelsPerMetre: 1100 };
+const size = { width: 1.3, height: 1.24, pixelsPerMetre: 1100 };
 const shown = 4;
-const shippedTop = 740;
+const activityTop = 736;
+const shippedTop = 984;
 
 /** One service: what it is, how it is doing and what it talks to. */
 export function createServicePanel(
@@ -46,6 +49,7 @@ export function createServicePanel(
     const state = `${healthLabels[service.health]} · ${kindLabels[service.kind]}`;
     drawText(context, state, { ...line, y: 122, size: 30, color });
     drawFacts(context, service, textScale);
+    drawActivity(context, service, activityTop);
     const close = { x: width - 220, y: 28, width: 190, height: 100 };
     const button = { id: 'close', label: 'Close', box: close, size: 34, press: actions.close };
     const regions = lists.flatMap(({ title, items }, index) =>
@@ -142,6 +146,7 @@ export function describeService({
     kindLabels[service.kind],
     healthLabels[service.health],
     ...facts,
+    service.activity ? `${activityText(service.activity)} in the last day` : 'Traffic not measured',
     ...shipped.map(({ repo, deploy }) => `Shipped from ${repo.name}: ${deployText(deploy)}`),
     `Used by ${names(callers(service, connections))}`,
     `Uses ${names(callees(service, connections))}`,
