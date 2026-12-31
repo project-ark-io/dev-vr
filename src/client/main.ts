@@ -67,8 +67,19 @@ enter.addEventListener('click', () => {
   enterVr().catch(() => (note.textContent = "Couldn't start VR. Check the headset and try again."));
 });
 const presenting = (active: boolean) => document.body.classList.toggle('presenting', active);
-stage.renderer.xr.addEventListener('sessionstart', () => presenting(true));
-stage.renderer.xr.addEventListener('sessionend', () => presenting(false));
+stage.renderer.xr.addEventListener('sessionstart', () => {
+  presenting(true);
+  terminals.live.stop();
+  const session = stage.renderer.xr.getSession();
+  // Taking the headset off hides it. Keys must not keep going to a screen nobody sees.
+  session?.addEventListener('visibilitychange', () => {
+    if (session.visibilityState === 'hidden') terminals.live.stop();
+  });
+});
+stage.renderer.xr.addEventListener('sessionend', () => {
+  presenting(false);
+  terminals.live.stop();
+});
 
 /** Panels are drawn once, so the font must be there first. A missing font must not stop the app. */
 async function loadFont(): Promise<void> {

@@ -47,7 +47,9 @@ To unlock a device with a passkey of its own, enter the setup code on the app's 
 
 They lock again after 30 minutes without use, after 8 hours, when you choose **Lock terminals**, and when the server restarts. Typing and keys are only prepared at first; a second press sends them.
 
-`npm run passkey -- list` shows your passkeys, and `remove <number>` removes one and locks whatever it had open. `~/.config/dev-vr/activity.log` records each unlock and each time something is sent, but never the text. [Why it works this way](docs/adr/0002-terminals-behind-a-passkey.md).
+With a real keyboard, open a terminal and choose **Live keyboard**. Every key then goes straight to it, including Ctrl, Alt, Tab and Escape. **Stop typing** or Ctrl+Shift+Enter ends it, and so does leaving the terminal, hiding the page, taking the headset off, or a lost connection. Some shortcuts stay with the browser, such as those with ⌘ and, in most browsers, Ctrl+W. Shift+Enter is sent as Alt+Enter, which many programs read as a new line. Only one line can be pasted at a time. Whether a headset's browser passes on a paired keyboard's keys inside VR hasn't been checked yet.
+
+`npm run passkey -- list` shows your passkeys, and `remove <number>` removes one and locks whatever it had open. `~/.config/dev-vr/activity.log` records each unlock, each time something is sent, and when live typing starts and stops, but never the text. [Why it works this way](docs/adr/0002-terminals-behind-a-passkey.md).
 
 To turn terminals on, add `"terminals": { "adapter": "tmux", "settings": {} }` to your `workspace.json`.
 

@@ -159,6 +159,28 @@ export const terminalInput = z
   })
   .refine(({ text, key }) => text !== undefined || key !== undefined, 'Nothing to send');
 
+/** Keys a real keyboard can press that aren't a visible character. */
+export const namedKey = z.enum([
+  ...(['enter', 'escape', 'tab', 'backspace', 'delete', 'insert'] as const),
+  ...(['up', 'down', 'left', 'right', 'home', 'end', 'page-up', 'page-down'] as const),
+  ...(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12'] as const),
+]);
+
+const visibleLine = terminalInput.shape.text.unwrap();
+
+/** One step of live typing: some text, or a key with whatever is held down with it. */
+export const strokeSchema = z.union([
+  z.strictObject({ text: visibleLine }),
+  z.strictObject({
+    press: z.union([namedKey, z.string().regex(/^[\x20-\x7e]$/)]),
+    held: z.array(z.enum(['ctrl', 'alt', 'shift'])).max(3),
+  }),
+]);
+export const mostStrokes = 100;
+export const strokesSchema = z.strictObject({
+  strokes: z.array(strokeSchema).min(1).max(mostStrokes),
+});
+
 export type Repo = z.infer<typeof repoSchema>;
 export type PullRequest = z.infer<typeof pullRequestSchema>;
 export type ChangedFile = z.infer<typeof changedFileSchema>;
@@ -174,3 +196,5 @@ export type Span = z.infer<typeof spanSchema>;
 export type Screen = z.infer<typeof screenSchema>;
 export type TerminalKey = z.infer<typeof terminalKey>;
 export type TerminalInput = z.infer<typeof terminalInput>;
+export type NamedKey = z.infer<typeof namedKey>;
+export type Stroke = z.infer<typeof strokeSchema>;

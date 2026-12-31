@@ -114,6 +114,36 @@ describe('terminal routes', () => {
     expect(log).not.toContain('secret words');
   });
 
+  it('take live typing, and record only when it started', async () => {
+    const headers = { cookie };
+    const live = '/api/terminals/shell/keys';
+    const send = (strokes: unknown[]) => ask('POST', live, { headers, body: { strokes } });
+    expect((await send([{ text: 'hush' }])).status).toBe(200);
+    expect((await send([{ press: 'c', held: ['ctrl'] }])).status).toBe(200);
+    const shown = await ask('GET', '/api/terminals/shell', { headers });
+    expect(JSON.stringify(shown.body)).toContain('hush^C');
+    const log = readFileSync(join(folder, 'activity.log'), 'utf8');
+    expect(log.match(/started live typing in "shell"/g)).toHaveLength(1);
+    expect(log).not.toContain('hush');
+    const press = vi.spyOn(terminals, 'press');
+    const body = { strokes: [{ text: 'x' }] };
+    const foreign = { cookie, origin: 'https://hello.lab.example.com' };
+    expect((await ask('POST', live, { body })).status).toBe(401);
+    expect((await ask('POST', live, { body, headers: foreign })).status).toBe(403);
+    for (const stroke of [
+      { text: 'ls\nrm' },
+      { press: 'kill-server', held: [] },
+      { press: 'é', held: ['ctrl'] },
+      { press: 'c', held: ['meta'] },
+    ]) {
+      expect((await send([stroke])).status, JSON.stringify(stroke)).toBe(400);
+    }
+    expect((await send([])).status).toBe(400);
+    expect((await send(Array.from({ length: 101 }, () => ({ text: 'x' })))).status).toBe(400);
+    expect(press).not.toHaveBeenCalled();
+    press.mockRestore();
+  });
+
   it('unlock a second device that was approved with a passkey', async () => {
     const asked = (await ask('POST', '/api/lock/ask', { body: {} })).body;
     const { number, secret } = asked;

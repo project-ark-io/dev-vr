@@ -4,6 +4,7 @@ import { Panel, type Region } from '../panels/panel.ts';
 import { colors, mono } from '../panels/theme.ts';
 import { safeLine } from '../text/safe.ts';
 import type { Draft, TerminalStore } from './store.ts';
+import { stopKeys } from './strokes.ts';
 
 const size = { width: 1.6, height: 1.24, pixelsPerMetre: 1100 };
 const edge = 24;
@@ -30,6 +31,9 @@ export interface TerminalActions {
   send: (thenEnter: boolean) => void;
 }
 
+export const liveText = (name: string) =>
+  `Live: every key goes to ${safeLine(name)}. ${stopKeys} stops`;
+
 export const describeDraft = (draft: NonNullable<Draft>): string =>
   'text' in draft ? safeLine(draft.text) : keyLabels[draft.key];
 
@@ -40,7 +44,13 @@ export const describeDraft = (draft: NonNullable<Draft>): string =>
 export function createTerminalPanel(store: TerminalStore, actions: TerminalActions): Panel {
   return new Panel(size, (context, hovered) => {
     const { width, height } = context.canvas;
-    drawBox(context, { x: 0, y: 0, width, height }, colors.panel);
+    const { live } = store;
+    drawBox(
+      context,
+      { x: 0, y: 0, width, height },
+      colors.panel,
+      live.id ? colors.focus : undefined,
+    );
     const { watched, screen } = store;
     const facts = [watched?.repo, watched?.branch, watched?.program].filter((fact) => fact);
     const title = safeLine([watched?.name ?? 'Terminal', ...facts].join(' · '));
@@ -62,6 +72,7 @@ export function createTerminalPanel(store: TerminalStore, actions: TerminalActio
       drawText(context, text, { x: width / 2, y, width: width - 80, size: 40, align: 'center' });
     }
     const top = height - footer + edge / 2;
+    if (live.id) return [...regions, drawLive(context, hovered, { store, top })];
     return [
       ...regions,
       ...drawDraft(context, hovered, { store, actions, top }),
@@ -103,6 +114,28 @@ function drawScreen(
   context.strokeRect(edge + cursor.column * wide, area.y + cursor.row * tall, wide, tall);
 }
 
+/** Nothing else can be pressed meanwhile, so a pinch can only stop it. */
+function drawLive(
+  context: CanvasRenderingContext2D,
+  hovered: string | null,
+  { store, top }: { store: TerminalStore; top: number },
+): Region {
+  const { width } = context.canvas;
+  drawText(context, liveText(store.watched?.name ?? 'this terminal'), {
+    x: edge,
+    y: top + rowHeight / 2,
+    width: width - edge * 3 - 320,
+    size: 32,
+  });
+  return drawButton(context, hovered, {
+    id: 'live',
+    label: 'Stop typing',
+    size: 32,
+    box: { x: width - edge - 320, y: top, width: 320, height: rowHeight },
+    press: () => store.live.stop(),
+  });
+}
+
 function drawDraft(
   context: CanvasRenderingContext2D,
   hovered: string | null,
@@ -122,7 +155,16 @@ function drawDraft(
     color: draft ? colors.text : colors.quiet,
   });
   const regions: Region[] = [{ id: 'type', ...field, press: actions.type }];
-  if (!draft) return regions;
+  if (!draft) {
+    const live = drawButton(context, hovered, {
+      id: 'live',
+      label: 'Live keyboard',
+      size: 32,
+      box: { x: width - edge - 320, y: top, width: 320, height: rowHeight },
+      press: () => store.startLive(),
+    });
+    return [...regions, live];
+  }
   const buttons = [
     { id: 'send', label: 'Send', press: () => actions.send(false) },
     ...('text' in draft

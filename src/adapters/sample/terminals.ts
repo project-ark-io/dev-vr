@@ -1,5 +1,5 @@
 import type { TerminalAdapter } from '../../model/adapters.ts';
-import type { Screen, Terminal, TerminalInput } from '../../model/schema.ts';
+import type { Screen, Stroke, Terminal, TerminalInput } from '../../model/schema.ts';
 
 const [columns, rows] = [100, 30];
 const green = '#5dff9b';
@@ -69,5 +69,17 @@ export class SampleTerminals implements TerminalAdapter {
       found.typed = '';
     }
     return true;
+  }
+
+  async press(id: string, strokes: Stroke[]): Promise<boolean> {
+    for (const stroke of strokes) {
+      if ('text' in stroke) await this.send(id, stroke);
+      else if (stroke.press === 'c' && stroke.held.includes('ctrl')) {
+        await this.send(id, { key: 'interrupt' });
+      } else if (stroke.press === 'enter' || stroke.press === 'backspace') {
+        await this.send(id, { key: stroke.press });
+      }
+    }
+    return this.#open.has(id);
   }
 }

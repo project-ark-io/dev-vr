@@ -17,6 +17,7 @@ const calls: TerminalCalls = {
   list: async () => ({ terminals: [] }),
   screen: () => new Promise(() => {}),
   send: async () => {},
+  press: async () => {},
 };
 let store: TerminalStore;
 

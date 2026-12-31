@@ -8,6 +8,7 @@ import type {
   Service,
   Terminal,
   TerminalInput,
+  Stroke,
 } from './schema.ts';
 
 export interface PullRequestPage {
@@ -52,4 +53,6 @@ export interface TerminalAdapter {
   readScreen(id: string): Promise<Screen | null>;
   /** False when that terminal has closed. */
   send(id: string, input: TerminalInput): Promise<boolean>;
+  /** Live typing, in order. False when that terminal has closed. */
+  press(id: string, strokes: Stroke[]): Promise<boolean>;
 }

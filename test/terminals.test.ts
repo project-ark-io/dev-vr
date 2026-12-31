@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SampleTerminals } from '../src/adapters/sample/terminals.ts';
 import { readLines } from '../src/adapters/tmux/colors.ts';
+import { keyName } from '../src/adapters/tmux/keys.ts';
 import { Tmux } from '../src/adapters/tmux/terminals.ts';
+import { namedKey, type Stroke } from '../src/model/schema.ts';
 import { terminalContract } from './contract/terminals.ts';
 
 terminalContract('sample', () => new SampleTerminals());
@@ -36,6 +38,73 @@ describe.skipIf(!hasTmux)('with a real tmux', () => {
     const shown = async () => JSON.stringify((await adapter.readScreen(terminal.id))?.lines);
     await expect.poll(shown).toContain('after scrolling');
     expect(await adapter.readScreen(terminal.id)).toMatchObject({ columns: 70, rows: 20 });
+  });
+});
+
+describe.skipIf(!hasTmux)('keys in a real tmux', () => {
+  const keys = `${socket}-keys`;
+  const run = (...args: string[]) =>
+    execFileSync('tmux', ['-L', keys, '-f', '/dev/null', ...args], { encoding: 'utf8' });
+  const adapter = new Tmux(keys);
+  let id = '';
+  // Shows every byte it gets, with ^[ for Escape.
+  beforeAll(async () => {
+    const show = 'stty raw -echo; echo ready; cat -v';
+    run('new-session', '-d', '-x', '200', '-y', '50', '-s', 'keys', show);
+    id = (await adapter.listTerminals())[0]?.id ?? '';
+    await vi.waitFor(() => expect(run('capture-pane', '-p', '-t', id)).toContain('ready'));
+  });
+  afterAll(() => void run('kill-server'));
+  const shown = async (strokes: Stroke[]) => {
+    run('send-keys', '-t', id, '-l', '--', '<');
+    await adapter.press(id, [...strokes, { text: '>' }]);
+    const screen = () => run('capture-pane', '-p', '-J', '-t', id).trimEnd();
+    await expect.poll(screen).toMatch(/>$/);
+    return screen().split('<').at(-1)?.slice(0, -1);
+  };
+
+  it('sends what a program expects', async () => {
+    const press = (name: string, ...held: ('ctrl' | 'alt' | 'shift')[]) =>
+      ({ press: name, held }) as Stroke;
+    for (const [stroke, bytes] of [
+      [press('c', 'ctrl'), '^C'],
+      [press(' ', 'ctrl'), '^@'],
+      [press('b', 'alt'), '^[b'],
+      [press(';', 'alt'), '^[;'],
+      [press('escape'), '^['],
+      [press('tab', 'shift'), '^[[Z'],
+      [press('enter'), '^M'],
+      [press('enter', 'shift'), '^[^M'],
+      [press('backspace', 'ctrl'), '^?'],
+      [press('left', 'ctrl', 'shift'), '^[[1;6D'],
+      [press('page-up'), '^[[5~'],
+      [press('f12'), '^[[24~'],
+    ] as const) {
+      expect(await shown([stroke]), JSON.stringify(stroke)).toBe(bytes);
+    }
+  });
+
+  it("never types a key's name", async () => {
+    const characters = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
+    const held = [[], ['ctrl'], ['alt'], ['shift'], ['ctrl', 'alt'], ['ctrl', 'shift']] as const;
+    const names = [...namedKey.options, ...characters].flatMap((press) =>
+      held.map((keys) => keyName({ press, held: [...keys] })),
+    );
+    // tmux types these out, which shows that the check below would notice.
+    const wrong = ['C-BSpace', 'NoSuchKey'];
+    const unique = [...new Set([...wrong, ...names])].filter(
+      (name) => name.length > 1 && name !== '\\;',
+    );
+    // Many keys in one go, because starting tmux for each would be slow.
+    for (let start = 0; start < unique.length; start += 100) {
+      const some = unique.slice(start, start + 100);
+      run('send-keys', '-t', id, ...some.flatMap((name) => ['<>', name]), `<>end${start}`);
+      const screen = () => run('capture-pane', '-p', '-J', '-S', '-', '-t', id);
+      await expect.poll(screen).toContain(`<>end${start}`);
+    }
+    const shownKeys = run('capture-pane', '-p', '-J', '-S', '-', '-t', id).split('<>');
+    const typed = unique.filter((name) => shownKeys.includes(name.replace('\\;', ';')));
+    expect(typed).toEqual(wrong);
   });
 });
 
