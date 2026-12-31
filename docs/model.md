@@ -29,6 +29,10 @@ A system is a named part of the workspace: a list of repos, and the services who
 | `activity`             | Cloud Monitoring totals     | CloudWatch totals                 |
 | `details`              | Revision, memory            | Task definition, memory           |
 
+## Care
+
+How well something is tended is worked out in the app, from `health`, `activity`, `Deploy.waiting` and `PullRequest.updatedAt` only. Adapters never decide it, so the same state looks the same on every cloud. [`test/neutral.test.ts`](../test/neutral.test.ts) fails if a cloud, code host or agent tool is named in the app outside its adapter.
+
 ## Where they differ
 
 - **Scope:** a Google Cloud project spans regions, while most AWS calls cover one region. The AWS adapter will need a list of regions.

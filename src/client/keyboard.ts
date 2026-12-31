@@ -33,6 +33,9 @@ export function connectKeyboard(
       if (store.spot.terminals?.id) app.type();
       else if (app.view?.open()) stage.look(0, 0);
     },
+    t: () => {
+      if (!store.spot.terminals?.id) app.tend();
+    },
     Escape: back,
   };
   const reading: Keys = {

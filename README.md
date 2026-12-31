@@ -100,6 +100,8 @@ Plants show how well they are tended. Roots show whichever is worse: commits wai
 | Rotting   | Down           | 20 commits waiting, or a pull request untouched for 6 weeks |
 | Gray      | Health unknown | Something couldn't be checked                               |
 
+Point at a plant to see why it isn't thriving. **Tend**, or the T key, lists everything wilting or rotting, worst first; choose a row to go straight to it. It also says how many things couldn't be checked.
+
 A system shows at most 10 branches and 10 roots, worst first. A repo whose shipping isn't tracked is judged by its pull requests alone.
 
 Its `connections` list says which services call each other, since no cloud reports that. Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.

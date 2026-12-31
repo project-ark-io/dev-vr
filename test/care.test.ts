@@ -66,7 +66,7 @@ describe('care', () => {
     expect(care([30], 'failed')).toBe('rotting');
     const loading = { deploys: { status: 'loading' }, pullRequests: new Map() } as const;
     expect(repoCare({ id: 'a' }, loading, now)).toBe('dormant');
-    expect(serviceCare({ health: 'unknown' })).toBe('dormant');
+    expect(serviceCare({ health: 'unknown', activity: null })).toBe('dormant');
   });
 });
 

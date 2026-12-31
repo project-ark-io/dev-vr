@@ -76,6 +76,22 @@ it('opens a service and says what it talks to', async () => {
   await said('Inside Orders');
 });
 
+it('lists what needs tending and goes straight to it and back', async () => {
+  await press('t');
+  await said(/^Needs tending\. \d+ rotting · \d+ wilting/);
+  expect(page.url()).toBe(`${address}#/tend`);
+  await press('ArrowDown');
+  await said(/^\S+\. Untouched for \d+ days: .*\. 1 of \d+$/);
+  await press('Enter');
+  await said(/^Opened /);
+  expect(page.url()).toContain('#/pr/');
+  await press('Escape');
+  await said(/^Needs tending/);
+  await press('Escape');
+  await said('Map of systems');
+  expect(page.url()).toBe(`${address}#/`);
+});
+
 it('keeps the open pull request on refresh, and Back closes it', async () => {
   await page.goto(`${address}#/system/storefront`);
   await said('Inside Storefront');

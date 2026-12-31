@@ -8,6 +8,7 @@ export function readAddress(hash: string): Spot {
     const [id = null, ...more] = parts.map(decode);
     return more.length > 0 ? home : { ...home, terminals: { id } };
   }
+  if (kind === 'tend') return parts.length > 0 ? home : { ...home, tending: true };
   const [first, second, third, ...extra] = parts.map(decode);
   if (!first || second === null || third === null || extra.length > 0) return home;
   if (kind === 'pr' && second && !third && /^[1-9]\d{0,8}$/.test(second)) {
@@ -21,10 +22,10 @@ export function readAddress(hash: string): Spot {
 }
 
 export function writeAddress(spot: Spot): string {
-  const { systemId, repoId, serviceId, pullRequest, terminals } = spot;
+  const { systemId, repoId, serviceId, pullRequest, terminals, tending } = spot;
   if (terminals) return terminals.id ? join('terminals', terminals.id) : join('terminals');
   if (pullRequest) return join('pr', pullRequest.repoId, String(pullRequest.number));
-  if (!systemId) return '#/';
+  if (!systemId) return tending ? join('tend') : '#/';
   if (repoId) return join('system', systemId, 'repo', repoId);
   if (serviceId) return join('system', systemId, 'service', serviceId);
   return join('system', systemId);

@@ -2,6 +2,7 @@ import type { Group } from 'three';
 import type { Repo } from '../model/schema.ts';
 import { readAddress, writeAddress } from './address.ts';
 import { home, type Change, type Spot, type WorkspaceStore } from './data/store.ts';
+import { tendList } from './data/tend.ts';
 import { systemsOf, type SystemParts } from './data/systems.ts';
 import { DetailPanel } from './panels/detail.ts';
 import type { Panel } from './panels/panel.ts';
@@ -11,6 +12,7 @@ import { RepoView } from './space/repo-view.ts';
 import { eyeHeight } from './space/layout.ts';
 import { SystemMap } from './space/system-map.ts';
 import { SystemView } from './space/system-view.ts';
+import { TendView } from './space/tend-view.ts';
 import type { View } from './space/view.ts';
 import { TerminalScreens, type TerminalControls } from './terminals/screens.ts';
 import type { TerminalStore } from './terminals/store.ts';
@@ -34,6 +36,7 @@ export class App {
   readonly #map: SystemMap;
   readonly #system: SystemView;
   readonly #repo: RepoView;
+  readonly #tend: TendView;
   readonly #store: WorkspaceStore;
   readonly #space: Group;
   readonly #announce: (text: string) => void;
@@ -55,6 +58,9 @@ export class App {
     this.#map = new SystemMap({ store, terminals }, textScale, go);
     this.#system = new SystemView(store, textScale, go);
     this.#repo = new RepoView(store, textScale);
+    const list = () => tendList(this.#systems, store);
+    const openTask = (spot: Partial<Spot>) => go({ ...spot, tending: true });
+    this.#tend = new TendView({ list, go: openTask, close: () => this.close(), textScale });
     this.#terminals = new TerminalScreens(
       { store, terminals, controls, space, textScale },
       announce,
@@ -72,6 +78,8 @@ export class App {
     this.#toolbar = createToolbar({
       map: () => void store.go(home),
       terminals: () => go({ terminals: { id: null } }),
+      tend: () => this.tend(),
+      tasks: () => list().tasks.length,
       smaller: () => this.changeText(-1),
       larger: () => this.changeText(1),
       reload: () => void this.#load(),
@@ -84,10 +92,11 @@ export class App {
 
   /** What the arrow keys move around, or null while something is open in front of it. */
   get view(): View | null {
-    const { systemId, repoId, serviceId, pullRequest, terminals } = this.#store.spot;
+    const { systemId, repoId, serviceId, pullRequest, terminals, tending } = this.#store.spot;
     if (serviceId || pullRequest || terminals?.id) return null;
     if (terminals) return this.#terminals.view;
     if (repoId) return this.#repo;
+    if (tending) return this.#tend;
     return systemId ? this.#system : this.#map;
   }
 
@@ -103,6 +112,11 @@ export class App {
   /** Opens the keyboard for the terminal on screen. */
   type(): void {
     this.#terminals.type();
+  }
+
+  tend(): void {
+    this.#tend.leave();
+    void this.#store.go({ ...home, tending: true });
   }
 
   start(): void {
@@ -125,10 +139,13 @@ export class App {
     }
   }
 
-  /** Goes back one step: from a pull request to its repo, then its system, then the map. */
+  /** Goes back one step: to the tend list if it was opened from there. Otherwise from a pull request to its repo, then its system, then the map. */
   close(): void {
-    const { systemId, repoId, serviceId, pullRequest, terminals } = this.#store.spot;
-    if (terminals?.id) void this.#store.go({ ...home, terminals: { id: null } });
+    const { systemId, repoId, serviceId, pullRequest, terminals, tending } = this.#store.spot;
+    const below = tending && (pullRequest || serviceId || repoId);
+    if (below && pullRequest && repoId) void this.#store.show(null);
+    else if (below) void this.#store.go({ ...home, tending });
+    else if (terminals?.id) void this.#store.go({ ...home, terminals: { id: null } });
     else if (pullRequest) {
       const holds = ({ repos }: SystemParts) => repos.some(({ id }) => id === pullRequest.repoId);
       const owner = systemId ?? this.#systems.find(holds)?.id ?? null;
@@ -142,6 +159,7 @@ export class App {
     this.#map.redraw();
     this.#system.redraw();
     this.#repo.redraw();
+    this.#tend.redraw();
     this.#terminals.view.redraw();
     this.detail.setTextScale(this.#scale);
     this.#showService();
@@ -161,6 +179,9 @@ export class App {
       this.#system.redraw();
       this.#map.redraw();
     }
+    // Counts what needs tending, so it follows every new fact.
+    this.#toolbar.redraw();
+    this.#tend.redraw();
     if (change.kind === 'open') {
       this.#showSpot();
       this.#announceSpot();
@@ -187,7 +208,7 @@ export class App {
     }
     if (repo) this.#repo.show(repo);
     const { view } = this;
-    for (const item of [this.#map, this.#system, this.#repo, this.#terminals.view]) {
+    for (const item of [this.#map, this.#system, this.#repo, this.#tend, this.#terminals.view]) {
       if (item === view) this.#space.add(item.group);
       else item.group.removeFromParent();
     }
@@ -261,6 +282,7 @@ export class App {
     const service = this.#serviceDetail();
     if (service) return this.#announce(describeService(service));
     if (spot.repoId) return this.#announce(this.#repo.describe());
+    if (spot.tending) return this.#announce(this.#tend.describe());
     const system = this.#systems.find(({ id }) => id === spot.systemId);
     this.#announce(system ? `Inside ${system.name}` : 'Map of systems');
   }

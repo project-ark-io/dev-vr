@@ -40,6 +40,7 @@ it('reads back the address it writes, and ignores a malformed one', () => {
     home,
     { ...home, pullRequest },
     { ...home, systemId: 'orders' },
+    { ...home, tending: true },
     { ...home, systemId: 'orders', serviceId: 'arn:aws:x/orders db' },
     { ...home, systemId: 'orders', repoId: 'orders-api' },
   ];

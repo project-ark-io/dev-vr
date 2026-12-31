@@ -22,6 +22,8 @@ export interface Spot {
   pullRequest: OpenPullRequest | null;
   /** The list of terminals, or one of them. */
   terminals: { id: string | null } | null;
+  /** The list of what needs tending, or something opened from it. */
+  tending: boolean;
 }
 
 export const home: Spot = {
@@ -30,6 +32,7 @@ export const home: Spot = {
   serviceId: null,
   pullRequest: null,
   terminals: null,
+  tending: false,
 };
 
 export type Change =
@@ -194,6 +197,7 @@ export class WorkspaceStore {
         spot.systemId !== before.systemId ||
         spot.serviceId !== before.serviceId ||
         spot.repoId !== before.repoId ||
+        spot.tending !== before.tending ||
         spot.terminals?.id !== before.terminals?.id;
       if (moved) this.#tell({ kind: 'open' });
       return;
