@@ -42,9 +42,10 @@ export class Sculpt {
 
   /** A round stem or root along a smooth curve, getting thicker or thinner on the way. */
   limb(path: Vector3[], start: number, end: number, color: string): this {
-    const sides = 6;
+    // Thin ones are only a few pixels wide, so nobody can count their sides.
+    const sides = start < 0.004 ? 3 : 5;
     const curve = new CatmullRomCurve3(path);
-    const steps = Math.max(3, path.length * 3);
+    const steps = path.length * 2;
     const rings = Array.from({ length: steps + 1 }, (_, step) => {
       const at = step / steps;
       const along = curve.getTangent(at);
