@@ -1,12 +1,12 @@
 import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three';
-import { colors } from '../panels/theme.ts';
+import { lights } from '../panels/theme.ts';
 
 const radius = 0.165;
 const secondsPerLap = 6;
 const dot = new SphereGeometry(0.0065, 8, 6);
-const material = new MeshBasicMaterial({ color: colors.text });
+const material = new MeshBasicMaterial({ color: lights.firefly });
 
-/** Dots circling a shape: the more of them, the busier it is. They stay in place without motion. */
+/** Fireflies circling a plant: the more of them, the busier it is. They stay in place without motion. */
 export class Sparks {
   readonly group = new Group();
   readonly #dots: InstancedMesh;

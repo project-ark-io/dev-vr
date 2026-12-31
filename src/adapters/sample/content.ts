@@ -12,11 +12,12 @@ const topics = [
   'Say why a payment was declined',
   'Speed up the first page load',
 ];
+const startedAt = Date.now();
 const authors = ['robin', 'sam', 'agent-blue', 'agent-green'];
 const reviews = ['approved', 'approved', 'waiting', 'changes-requested', 'waiting'] as const;
 const checks = ['passing', 'passing', 'running', 'passing', 'failing', 'none'] as const;
 
-/** The same input always gives the same item, so tests and screenshots do not change. */
+/** The same input always gives the same item, except that times count back from now. */
 export function at<T>(items: readonly T[], index: number): T {
   return items[index % items.length] as T;
 }
@@ -25,7 +26,9 @@ export function samplePullRequest(repoId: string, repoIndex: number, index: numb
   const seed = repoIndex * 7 + index * 3;
   const number = 100 + index;
   const lines = index === 0 ? 2000 : 12 + ((seed * 13) % 240);
-  const minutesAgo = (seed * 97) % 9000;
+  // A few that everyone forgot about.
+  const forgotten = seed % 17 === 12 ? 25 * 1440 : seed % 29 === 23 ? 50 * 1440 : 0;
+  const minutesAgo = forgotten + ((seed * 97) % 9000);
   return {
     id: `${repoId}/${number}`,
     repoId,
@@ -34,7 +37,7 @@ export function samplePullRequest(repoId: string, repoIndex: number, index: numb
     author: at(authors, seed),
     branch: `change-${number}`,
     draft: seed % 9 === 8,
-    updatedAt: new Date(Date.UTC(2026, 0, 15, 12) - minutesAgo * 60_000).toISOString(),
+    updatedAt: new Date(startedAt - minutesAgo * 60_000).toISOString(),
     checks: at(checks, seed),
     review: at(reviews, seed),
     merge: seed % 11 === 10 ? 'conflicts' : 'clean',

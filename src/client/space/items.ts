@@ -1,6 +1,7 @@
 import type { Repo, Service } from '../../model/schema.ts';
 import { activityText, sparksFor } from '../data/activity.ts';
 import type { WorkspaceStore } from '../data/store.ts';
+import { repoCare, serviceCare } from '../data/care.ts';
 import { deploysOf, shippingText, worstShipping } from '../data/shipping.ts';
 import { healthLabels, healthText, pullRequestText, worstHealth } from '../data/systems.ts';
 import type { SystemParts } from '../data/systems.ts';
@@ -33,6 +34,7 @@ export function repoItem(
   return {
     id: repoItemId(repo.id),
     kind: 'repo',
+    condition: () => ({ above: [repoCare(repo, store)], below: [] }),
     small,
     place,
     press,
@@ -61,7 +63,7 @@ export function serviceItem(
     place,
     press,
     sparks: sparksFor(service),
-    tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
+    condition: () => ({ above: [serviceCare(service)], below: [] }),
     label: () => ({ name: safeLine(name), lines, color: healthColors[health], health }),
     describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}${busy}`,
   };
@@ -78,6 +80,7 @@ export function terminalsItem(
   return {
     id: 'terminals',
     kind: 'terminal',
+    condition: () => ({ above: ['thriving'], below: [] }),
     small: false,
     place,
     press,
@@ -108,7 +111,10 @@ export function systemItem(
     press,
     /** As busy as its busiest service, since different units can't be added up. */
     sparks: Math.max(0, ...system.services.map(sparksFor)),
-    tone: health === 'degraded' || health === 'down' ? healthColors[health] : undefined,
+    condition: () => ({
+      above: system.services.map(serviceCare),
+      below: system.repos.map((repo) => repoCare(repo, store)),
+    }),
     label: () => ({
       name: safeLine(system.name),
       lines: facts(),

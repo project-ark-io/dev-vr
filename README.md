@@ -78,7 +78,29 @@ It can use these sources. All but `tmux` only ever read:
 | `google-cloud` | Cloud Run, functions, App Engine, Hosting, Firestore, names of file storage, and their traffic | `gcloud`      |
 | `tmux`         | Open terminals, and types into them once unlocked                                              | Nothing       |
 
-While the space is open it reads traffic again every two minutes, and pull requests and shipping every five. If that fails, it keeps the last data and says how old it is. Dots circling a shape show how busy the last hour was.
+While the space is open it reads traffic again every two minutes, and pull requests and shipping every five. If that fails, it keeps the last data and says how old it is. Fireflies circling a plant show how busy the last hour was.
+
+### What the plants mean
+
+| You see                | It is                                                         |
+| ---------------------- | ------------------------------------------------------------- |
+| A whole plant          | A system: one branch for each service, one root for each repo |
+| Roots                  | A repo, which feeds the services it ships to                  |
+| A stem, leaf or flower | A server, a function or a website                             |
+| A bulb, water or soil  | A database, a queue or file storage                           |
+| A seed                 | Any other service                                             |
+| A watering can         | Terminals                                                     |
+
+Plants show how well they are tended. Roots show whichever is worse: commits waiting to ship, or an open pull request nobody has touched.
+
+| Condition | A service      | A repo                                                      |
+| --------- | -------------- | ----------------------------------------------------------- |
+| Thriving  | Healthy        | Fewer than 5 commits waiting, pull requests under 2 weeks   |
+| Wilting   | Degraded       | 5 commits waiting, or a pull request untouched for 2 weeks  |
+| Rotting   | Down           | 20 commits waiting, or a pull request untouched for 6 weeks |
+| Gray      | Health unknown | Something couldn't be checked                               |
+
+A system shows at most 10 branches and 10 roots, worst first. A repo whose shipping isn't tracked is judged by its pull requests alone.
 
 Its `connections` list says which services call each other, since no cloud reports that. Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.
 

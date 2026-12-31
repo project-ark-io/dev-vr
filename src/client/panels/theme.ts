@@ -1,4 +1,5 @@
 import type { RowKind } from '../text/rows.ts';
+import type { Care } from '../data/care.ts';
 import type { Readiness } from '../data/readiness.ts';
 import type { Shipping } from '../data/shipping.ts';
 import type { Health } from '../data/systems.ts';
@@ -19,7 +20,9 @@ export const colors = {
   quiet: '#b3cba4',
   /** Outlines, wires and shapes: lamplight. */
   line: '#ffc65c',
-  dim: '#4f7355',
+  /** Roots that carry calls, and the water moving along them. */
+  dim: '#8d7a56',
+  water: '#7fd0f0',
 };
 
 /** Large parts of the background. Labels sit in front of all of these. */
@@ -57,6 +60,71 @@ export const lights = {
   stars: '#a9bcc4',
   firefly: '#e6ff8a',
   flowers: ['#c9577f', '#d98a3d', '#8f6fc4', '#d9c9a3', '#c2473f', '#d6b340', '#5f86cf'],
+};
+
+const healthyPlant = {
+  leaf: '#5fb85a',
+  stem: '#7a9a4c',
+  bark: '#8a6440',
+  root: '#e3cd9f',
+  soil: '#6d4a30',
+  soilLight: '#8c6340',
+  stone: '#a3a596',
+  petal: '#f08fb4',
+  center: '#ffd45e',
+  bulb: '#c98a52',
+  bulbLight: '#e0a96c',
+  water: '#4fb4e6',
+  waterLight: '#a2e0fa',
+  spot: '#5b4a2e',
+  can: '#4f8f8a',
+  canLight: '#78b8ae',
+};
+
+/** Fresh, asleep, thirsty and rotten. Shape says the same: see plants.ts. */
+export const plantColors: Record<Care, typeof healthyPlant> = {
+  thriving: healthyPlant,
+  dormant: {
+    ...healthyPlant,
+    leaf: '#8a9c92',
+    stem: '#87928a',
+    bark: '#857d74',
+    root: '#a9a69b',
+    petal: '#b5aeb8',
+    bulb: '#9c948a',
+    bulbLight: '#b3aca2',
+    water: '#8fa5ae',
+    waterLight: '#b4c3c9',
+  },
+  wilting: {
+    ...healthyPlant,
+    leaf: '#d1ae3c',
+    stem: '#a8954a',
+    root: '#b98a55',
+    soil: '#8a6d4d',
+    soilLight: '#a88a63',
+    petal: '#cf9a72',
+    center: '#a8813c',
+    bulb: '#a9743d',
+    bulbLight: '#bd8c4c',
+    water: '#9aa850',
+    waterLight: '#bcc476',
+  },
+  rotting: {
+    ...healthyPlant,
+    leaf: '#8f5a34',
+    stem: '#74563a',
+    root: '#7a4a35',
+    soil: '#4d3a2e',
+    soilLight: '#5f4838',
+    petal: '#8c5344',
+    center: '#4d3422',
+    bulb: '#7d5038',
+    bulbLight: '#8d5f44',
+    water: '#6e5f38',
+    waterLight: '#857648',
+    spot: '#a7b37c',
+  },
 };
 
 export const readinessColors: Record<Readiness, string> = {
