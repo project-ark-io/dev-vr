@@ -32,7 +32,9 @@ const controls = connectTerminalControls(terminals, announce);
 const app = new App({ store, terminals, controls }, stage.space, announce);
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 animate = (seconds) => {
-  if (!stillness.matches) app.animate(seconds);
+  if (stillness.matches) return;
+  app.animate(seconds);
+  stage.animate(seconds);
 };
 connectMouse(canvas, stage);
 connectKeyboard(canvas, { app, store, stage }, announce);

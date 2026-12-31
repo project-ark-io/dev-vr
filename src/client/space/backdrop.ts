@@ -1,167 +1,280 @@
 import {
+  AdditiveBlending,
   BufferGeometry,
   Color,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
-  Mesh,
-  MeshBasicMaterial,
   Points,
   PointsMaterial,
-  Vector3,
+  Sprite,
+  SpriteMaterial,
 } from 'three';
-import { colors, sky } from '../panels/theme.ts';
-import { eyeHeight } from './layout.ts';
+import { garden, lights } from '../panels/theme.ts';
+import { Fireflies, softDot } from './fireflies.ts';
+import { flowerBeds } from './flowers.ts';
+import { circle, Paint, randomFrom, standing, toward } from './paint.ts';
 
-const degrees = Math.PI / 180;
-
-/** The same sky every time: a small random number generator with a fixed start. */
-function randomFrom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647;
-  };
-}
-
-/** A direction from the viewer's eyes. Angles are in degrees; positive yaw is to the left. */
-function toward(yaw: number, up: number, away: number): Vector3 {
-  const flat = Math.cos(up * degrees) * away;
-  return new Vector3(
-    -Math.sin(yaw * degrees) * flat,
-    eyeHeight + Math.sin(up * degrees) * away,
-    -Math.cos(yaw * degrees) * flat,
-  );
-}
-
-const plain = (color: string) => new MeshBasicMaterial({ color, fog: false, side: DoubleSide });
-
-function shapeOf(corners: Vector3[]): BufferGeometry {
-  const geometry = new BufferGeometry();
-  const numbers = corners.flatMap(({ x, y, z }) => [x, y, z]);
-  return geometry.setAttribute('position', new Float32BufferAttribute(numbers, 3));
-}
-
-/** Two triangles. */
-const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) => [a, b, c, c, b, d];
+const shade = (color: string) => new Color(color);
 
 /**
- * Stars, a low sun and two rows of hills, far behind everything. It never moves by itself and
- * stays dim, so it gives a sense of place without competing with the map.
+ * A garden at dusk, all around the viewer: sky, hills and trees behind, flower beds and a path in
+ * front. Only the fireflies move, and large areas stay dark enough to read in front of.
  */
 export class Backdrop {
   readonly group = new Group();
+  readonly #fireflies = new Fireflies();
 
   constructor() {
+    const far = new Paint();
+    sky(far);
+    moon(far);
+    ridge(far, { away: 38, height: 5.5, swell: 2.6, color: garden.farHills, seed: 3 });
+    ridge(far, { away: 32, height: 3, swell: 1.7, color: garden.hills, seed: 8 });
+    trees(far);
+    const near = new Paint();
+    lawn(near);
+    fence(near);
+    greenhouse(far);
     this.group.add(
-      stars({ count: 520, size: 2, seed: 11 }),
-      stars({ count: 70, size: 3.5, seed: 29 }),
-      sun(),
-      ...hills({ away: 34, height: 6.5, color: sky.farHills, seed: 5 }),
-      ...hills({ away: 28, height: 3.6, color: sky.hills, seed: 17 }),
+      far.mesh(false),
+      stars(),
+      moonlight(),
+      near.mesh(true),
+      flowerBeds(),
+      this.#fireflies.points,
     );
   }
 
-  /** Turns with the space, so the sun is always straight ahead. */
+  /** Turns with the space, so the path always leads straight ahead. */
   place({ x, z }: { x: number; z: number }, yaw: number): void {
     this.group.position.set(x, 0, z);
     this.group.rotation.y = yaw;
   }
-}
 
-function stars({ count, size, seed }: { count: number; size: number; seed: number }): Points {
-  const random = randomFrom(seed);
-  const places = Array.from({ length: count }, () => {
-    const up = Math.asin(0.05 + random() * 0.93) / degrees;
-    return toward(random() * 360, up, 42);
-  });
-  const material = new PointsMaterial({
-    color: sky.stars,
-    size,
-    sizeAttenuation: false,
-    fog: false,
-  });
-  return new Points(shapeOf(places), material);
-}
-
-/** A disk cut into bars that get thinner toward the ground. */
-function sun(): Mesh {
-  const [radius, middle, bars] = [12, 8, 9];
-  const corners: Vector3[] = [];
-  const shades: number[] = [];
-  const [high, low] = [new Color(sky.sun), new Color(sky.sunLow)];
-  for (let bar = 0; bar < bars; bar++) {
-    const top = radius - (bar * 2 * radius) / bars;
-    const bottom = top - ((2 * radius) / bars) * (1 - bar * 0.085);
-    const slices = 24;
-    for (let slice = 0; slice < slices; slice++) {
-      const [upper = 0, lower = 0] = [slice, slice + 1].map(
-        (part) => top + ((bottom - top) * part) / slices,
-      );
-      const [wide = 0, narrow = 0] = [upper, lower].map((height) =>
-        Math.sqrt(Math.max(0, radius ** 2 - height ** 2)),
-      );
-      corners.push(
-        ...quad(
-          toward(wide, middle + upper, 40),
-          toward(-wide, middle + upper, 40),
-          toward(narrow, middle + lower, 40),
-          toward(-narrow, middle + lower, 40),
-        ),
-      );
-      const [from, to] = [upper, lower].map((height) =>
-        high.clone().lerp(low, (radius - height) / (2 * radius)),
-      );
-      for (const shade of [from, from, to, to, from, to]) shades.push(...(shade ?? low).toArray());
-    }
+  animate(seconds: number): void {
+    this.#fireflies.animate(seconds);
   }
-  const geometry = shapeOf(corners).setAttribute('color', new Float32BufferAttribute(shades, 3));
-  const material = new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide });
-  return new Mesh(geometry, material);
 }
 
-interface Hills {
+/** Dark overhead, blue-green lower down, and the last warm light behind the trees ahead. */
+function sky(paint: Paint): void {
+  const [turns, bands] = [48, [-12, 0, 5, 11, 19, 30, 48, 90]];
+  const colors = [garden.low, garden.low, garden.low, garden.low, garden.middle, garden.high];
+  const glow = [1, 1, 1, 0.95, 0.7, 0.3, 0, 0];
+  const warmth = [1, 1, 0.75, 0.25, 0, 0];
+  const colorAt = (yaw: number, band: number) => {
+    const ahead = Math.max(0, Math.cos((yaw * Math.PI) / 180)) ** 2;
+    const base = shade(colors[band] ?? garden.top);
+    // Plum in between, because blue-green fading straight into orange turns gray.
+    const warm = shade(garden.plum).lerp(shade(garden.glow), warmth[band] ?? 0);
+    return base.lerp(warm, ahead * (glow[band] ?? 0));
+  };
+  for (let turn = 0; turn < turns; turn++) {
+    const [left, right] = [(turn * 360) / turns, ((turn + 1) * 360) / turns];
+    bands.slice(1).forEach((up, index) => {
+      const spot = (yaw: number, band: number) =>
+        [toward(yaw, bands[band] ?? up, 45), colorAt(yaw, band)] as const;
+      const [a, b] = [spot(left, index), spot(right, index)];
+      const [c, d] = [spot(left, index + 1), spot(right, index + 1)];
+      for (const [point, color] of [a, b, c, b, c, d]) paint.corner(point, color);
+    });
+  }
+}
+
+/** Up beside the title, where no label goes. */
+const moonPlace = [-35, 23.5] as const;
+
+function moon(paint: Paint): void {
+  const [yaw, up] = moonPlace;
+  const disk = circle(32, (cos, sin) => toward(yaw + (cos * 2.5) / 0.91, up + sin * 2.5, 38.5));
+  paint.fan(toward(yaw, up, 38.5), disk, shade(lights.moon));
+  for (const [right, high, size] of [
+    [-0.8, 0.7, 0.6],
+    [0.9, -0.2, 0.42],
+    [-0.4, -1.1, 0.36],
+  ] as const) {
+    const spot = circle(12, (cos, sin) =>
+      toward(yaw - right + cos * size, up + high + sin * size, 38.2),
+    );
+    paint.fan(toward(yaw - right, up + high, 38.2), spot, shade(lights.moonSpots));
+  }
+}
+
+/** A soft glow around the moon. Added to the sky behind it, so it has no edge. */
+function moonlight(): Sprite {
+  const look = { map: softDot(), color: lights.moonlight, blending: AdditiveBlending, fog: false };
+  const glow = new Sprite(new SpriteMaterial({ ...look, depthWrite: false }));
+  glow.position.copy(toward(...moonPlace, 40));
+  glow.scale.setScalar(20);
+  glow.renderOrder = -1;
+  return glow;
+}
+
+function stars(): Points {
+  const random = randomFrom(11);
+  const places = Array.from({ length: 380 }, () => {
+    const up = 14 + Math.asin(random()) * 48;
+    return toward(random() * 360, up, 42).toArray();
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(places.flat(), 3));
+  const look = { color: lights.stars, size: 2, sizeAttenuation: false, fog: false };
+  return new Points(geometry, new PointsMaterial(look));
+}
+
+interface Ridge {
   away: number;
-  /** Degrees above the horizon. */
+  /** Degrees above the horizon, and how far it rises and falls around that. */
   height: number;
+  swell: number;
   color: string;
   seed: number;
 }
 
-/** Dark hills all the way around, with bright edges thick enough not to shimmer in a headset. */
-function hills({ away, height, color, seed }: Hills): Mesh[] {
+/** Rounded hills all the way around, with mist lying at their feet. */
+function ridge(paint: Paint, { away, height, swell, color, seed }: Ridge): void {
   const random = randomFrom(seed);
-  const count = 90;
-  // Above the far edge of the floor grid, whose faded lines would cut through the hills.
-  const ground = -3;
-  const peaks = Array.from({ length: count }, (_, index) =>
-    toward((index * 360) / count, height * (index % 2 ? 0.15 + random() * 0.35 : random()), away),
-  );
-  const feet = peaks.map((_, index) => toward(((index + 0.5) * 360) / count, ground, away));
-  const next = (list: Vector3[], index: number) => list[(index + 1) % count] as Vector3;
-  const slopes = peaks.flatMap((peak, index) => {
-    const foot = feet[index] as Vector3;
-    return [peak, next(peaks, index), foot, next(peaks, index), foot, next(feet, index)];
-  });
-  const edges = peaks.flatMap((peak, index) => {
-    const foot = feet[index] as Vector3;
-    return [
-      ...strip(peak, next(peaks, index)),
-      ...strip(peak, foot),
-      ...strip(next(peaks, index), foot),
-    ];
-  });
-  const body = new Mesh(shapeOf(slopes), plain(colors.space));
-  const lines = new Mesh(shapeOf(edges), plain(color));
-  return [body, lines];
+  const waves = [2, 5, 9, 14].map((times) => ({ times, size: 1 / times, start: random() * 7 }));
+  const steps = 180;
+  const top = (step: number) => {
+    const angle = ((step % steps) * 2 * Math.PI) / steps;
+    const rise = waves.reduce(
+      (sum, { times, size, start }) => sum + Math.sin(angle * times + start) * size,
+      0,
+    );
+    return height + rise * swell * 1.4;
+  };
+  for (let step = 0; step < steps; step++) {
+    const [left, right] = [(step * 360) / steps, ((step + 1) * 360) / steps];
+    paint.quad(
+      [toward(left, top(step), away), toward(right, top(step + 1), away)],
+      [toward(left, -3, away), toward(right, -3, away)],
+      shade(color),
+      shade(garden.mist),
+    );
+  }
 }
 
-/** A thin flat line facing the viewer, a little closer than the hill it lies on. */
-function strip(from: Vector3, to: Vector3): Vector3[] {
-  const eyes = new Vector3(0, eyeHeight, 0);
-  const [start, end] = [from, to].map((point) => point.clone().sub(eyes).multiplyScalar(0.995));
-  if (!start || !end) return [];
-  const side = end.clone().sub(start).cross(start).setLength(0.025);
-  const at = (point: Vector3, way: 1 | -1) => point.clone().addScaledVector(side, way).add(eyes);
-  return quad(at(start, 1), at(start, -1), at(end, 1), at(end, -1));
+/** Round trees, pointed ones and bushes, lit softly from one side. */
+function trees(paint: Paint): void {
+  const random = randomFrom(21);
+  const count = 64;
+  for (let index = 0; index < count; index++) {
+    const yaw = ((index + random() * 0.7) * 360) / count;
+    const away = 21 + random() * 7;
+    const at = standing(yaw, away);
+    // Lower straight ahead, where most of the map is.
+    const size = (0.75 + random() * 0.5) * (Math.cos((yaw * Math.PI) / 180) > 0.86 ? 0.72 : 1);
+    const blob = (across: number, up: number, wide: number, tall = wide) => {
+      for (const [color, shift, scale, nearer] of [
+        [garden.trees, 0, 1, 0],
+        [garden.leaves, 0.18, 0.72, 0.12],
+      ] as const) {
+        const [x, y] = [(across + wide * shift) * size, (up + tall * shift) * size];
+        const rim = circle(14, (cos, sin) =>
+          at(x + cos * wide * scale * size, y + sin * tall * scale * size, nearer),
+        );
+        paint.fan(at(x, y, nearer), rim, shade(color));
+      }
+    };
+    const kind = random();
+    if (kind < 0.25) {
+      blob(0, 2.3, 0.62, 2.3);
+      continue;
+    }
+    if (kind < 0.45) {
+      blob(-0.8, 0.5, 1);
+      blob(0.7, 0.6, 1.1);
+      continue;
+    }
+    const trunk = 0.16 * size;
+    const bark = shade(garden.trunk);
+    paint.quad([at(-trunk, 2 * size), at(trunk, 2 * size)], [at(-trunk, 0), at(trunk, 0)], bark);
+    blob(-0.95, 2.3, 1.05);
+    blob(0.95, 2.4, 1.1);
+    blob(0, 3.2, 1.3);
+  }
+}
+
+/** A small glass house with its lamp on. */
+function greenhouse(paint: Paint): void {
+  const at = standing(37, 17);
+  const [half, wall, roof] = [2.1, 1.7, 2.9];
+  const [glass, warm, frame] = [garden.glass, garden.lamp, garden.frame].map(shade);
+  if (!glass || !warm || !frame) return;
+  paint.quad([at(-half, wall), at(half, wall)], [at(-half, 0), at(half, 0)], glass, warm);
+  paint.triangle(at(-half, wall), at(half, wall), at(0, roof), glass);
+  const bar = (from: [number, number], to: [number, number]) => {
+    const [across, up] = [to[0] - from[0], to[1] - from[1]];
+    const long = Math.hypot(across, up);
+    const [x, y] = [(-up / long) * 0.045, (across / long) * 0.045];
+    paint.quad(
+      [at(from[0] + x, from[1] + y, 0.1), at(to[0] + x, to[1] + y, 0.1)],
+      [at(from[0] - x, from[1] - y, 0.1), at(to[0] - x, to[1] - y, 0.1)],
+      frame,
+    );
+  };
+  for (let part = 0; part <= 6; part++) {
+    const x = -half + (part * half) / 3;
+    bar([x, 0], [x, wall + (roof - wall) * (1 - Math.abs(x) / half)]);
+  }
+  for (const height of [0.03, wall / 2, wall]) bar([-half, height], [half, height]);
+  bar([-half, wall], [0, roof]);
+  bar([0, roof], [half, wall]);
+  // Plants inside, dark against the light.
+  const random = randomFrom(4);
+  for (let plant = 0; plant < 9; plant++) {
+    const [x, tall] = [-1.8 + plant * 0.45, 0.35 + random() * 0.5];
+    const leaf = circle(8, (cos, sin) => at(x + cos * 0.24, tall / 2 + (sin * tall) / 2, 0.05));
+    paint.fan(at(x, tall / 2, 0.05), leaf, shade(garden.leaves));
+  }
+}
+
+/** Mown grass, with stepping stones leading out in four directions. */
+function lawn(paint: Paint): void {
+  const rings = [0, 2, 5, 10, 18, 40];
+  const colors = rings.map((_, index) =>
+    shade(garden.grass).lerp(shade(garden.farGrass), index / (rings.length - 1)),
+  );
+  const [steps, random] = [48, randomFrom(33)];
+  const spot = (away: number, step: number) => toward((step * 360) / steps, 0, away).setY(0);
+  rings.slice(1).forEach((outer, ring) => {
+    const inner = rings[ring] ?? 0;
+    for (let step = 0; step < steps; step++) {
+      paint.quad(
+        [spot(inner, step), spot(inner, step + 1)],
+        [spot(outer, step), spot(outer, step + 1)],
+        colors[ring] as Color,
+        colors[ring + 1],
+      );
+    }
+  });
+  for (let way = 0; way < 4; way++) {
+    for (let away = 1.1; away < 14; away += 0.72) {
+      const at = standing(way * 90 + ((random() - 0.5) * 12) / away, away);
+      const [wide, deep] = [0.3 + random() * 0.1, 0.2 + random() * 0.05];
+      const rim = circle(9, (cos, sin) => {
+        const rough = 0.88 + random() * 0.2;
+        return at(cos * wide * rough, 0.02, sin * deep * rough);
+      });
+      paint.fan(at(0, 0.02), rim, shade(garden.stone), shade(garden.stoneEdge));
+    }
+  }
+}
+
+/** A low picket fence around the garden, with a gap where each path leaves. */
+function fence(paint: Paint): void {
+  const [away, count, color] = [15, 260, shade(garden.fence)];
+  for (let index = 0; index < count; index++) {
+    const yaw = ((index + 0.5) * 360) / count;
+    if (Math.abs(((yaw + 45) % 90) - 45) < 4) continue;
+    const at = standing(yaw, away);
+    const [half, step] = [0.075, (Math.PI * away) / count];
+    paint.quad([at(-half, 0.75), at(half, 0.75)], [at(-half, 0), at(half, 0)], color);
+    paint.triangle(at(-half, 0.75), at(half, 0.75), at(0, 0.88), color);
+    for (const height of [0.25, 0.58]) {
+      const [top, low] = [height + 0.035, height - 0.035];
+      paint.quad([at(-step, top), at(step, top)], [at(-step, low), at(step, low)], color);
+    }
+  }
 }

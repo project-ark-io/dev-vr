@@ -1,7 +1,6 @@
 import {
   Color,
   Fog,
-  GridHelper,
   Group,
   PerspectiveCamera,
   Quaternion,
@@ -9,7 +8,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { colors } from '../panels/theme.ts';
+import { garden } from '../panels/theme.ts';
 import { Backdrop } from './backdrop.ts';
 import { eyeHeight } from './layout.ts';
 
@@ -31,14 +30,10 @@ export class Stage {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.xr.enabled = true;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.scene.background = new Color(colors.space);
-    // The floor grid fades into the dark, so it never ends in a hard edge.
-    this.scene.fog = new Fog(colors.space, 3, 16);
-    this.scene.add(
-      this.#backdrop.group,
-      this.space,
-      new GridHelper(40, 40, colors.line, colors.dim),
-    );
+    this.scene.background = new Color(garden.low);
+    // The lawn fades into the mist at the foot of the hills, so it never ends in a hard edge.
+    this.scene.fog = new Fog(garden.mist, 6, 34);
+    this.scene.add(this.#backdrop.group, this.space);
     this.camera.position.set(0, eyeHeight, 0);
     this.camera.rotation.order = 'YXZ';
     addEventListener('resize', () => this.#resize());
@@ -57,6 +52,10 @@ export class Stage {
       optionalFeatures: ['local-floor', 'hand-tracking'],
     });
     if (session) await this.renderer.xr.setSession(session);
+  }
+
+  animate(seconds: number): void {
+    this.#backdrop.animate(seconds);
   }
 
   turn(yaw: number, pitch: number): void {
