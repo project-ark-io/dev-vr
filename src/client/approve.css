@@ -6,8 +6,8 @@
 }
 body {
   margin: 0;
-  background: #0c0906;
-  color: #ffeccb;
+  background: #07120f;
+  color: #f6f3dd;
   font:
     24px/1.25 VT323,
     ui-monospace,
@@ -22,7 +22,7 @@ main {
 }
 h1 {
   margin: 0;
-  color: #ffa630;
+  color: #ffc65c;
   font-size: 38px;
   font-weight: normal;
   line-height: 1.1;
@@ -35,7 +35,7 @@ p {
   margin: 0;
 }
 form p {
-  color: #cfa972;
+  color: #b3cba4;
 }
 input,
 button {
@@ -45,9 +45,9 @@ button {
 }
 input {
   padding: 0 16px;
-  border: 2px solid #cfa972;
-  background: #17110a;
-  color: #ffeccb;
+  border: 2px solid #b3cba4;
+  background: #0d1c16;
+  color: #f6f3dd;
 }
 #number {
   min-height: 80px;
@@ -57,8 +57,8 @@ input {
 }
 button {
   border: 0;
-  background: #ffa630;
-  color: #0c0906;
+  background: #ffc65c;
+  color: #07120f;
 }
 button:disabled {
   opacity: 0.6;
@@ -69,7 +69,7 @@ button:focus-visible {
   outline-offset: 2px;
 }
 code {
-  color: #ffeccb;
+  color: #f6f3dd;
   font: inherit;
   white-space: nowrap;
 }

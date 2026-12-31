@@ -56,10 +56,26 @@ export interface TextStyle {
   halo?: boolean;
 }
 
+const fontOf = (size: number) => `${Math.round(size * enlarge)}px ${terminal}`;
+
+/** How wide a line is before it is shortened. */
+export function textWidth(context: Context, text: string, size: number): number {
+  context.font = fontOf(size);
+  return context.measureText(text).width;
+}
+
+/** A see-through dark plate, dark enough to read text on whatever is behind it. */
+export function drawPlate(context: Context, { x, y, width, height }: Box): void {
+  context.beginPath();
+  context.roundRect(x, y, width, height, 14);
+  context.fillStyle = `${colors.space}c8`;
+  context.fill();
+}
+
 /** Draws one line, centered on `y` and shortened to fit. */
 export function drawText(context: Context, text: string, style: TextStyle): void {
   const { x, y, width, size, color = colors.text, align = 'left', halo = false } = style;
-  context.font = `${Math.round(size * enlarge)}px ${terminal}`;
+  context.font = fontOf(size);
   context.fillStyle = color;
   context.textAlign = align;
   context.textBaseline = 'middle';

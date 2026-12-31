@@ -7,8 +7,8 @@
 body {
   margin: 0;
   overflow: hidden;
-  background: #0c0906;
-  color: #ffeccb;
+  background: #07120f;
+  color: #f6f3dd;
   font:
     22px/1.2 VT323,
     ui-monospace,
@@ -33,12 +33,12 @@ body {
   align-items: center;
   gap: 8px 16px;
   padding: 10px 16px;
-  border-top: 2px solid #7a4d16;
-  background: #17110a;
+  border-top: 2px solid #4f7355;
+  background: #0d1c16;
 }
 #bar p {
   margin: 0;
-  color: #cfa972;
+  color: #b3cba4;
 }
 /* Still there in VR, because focusing its text field opens the headset's keyboard. */
 .presenting #bar {
@@ -49,8 +49,8 @@ body {
   min-height: 44px;
   padding: 0 18px;
   border: 0;
-  background: #ffa630;
-  color: #0c0906;
+  background: #ffc65c;
+  color: #07120f;
   font: inherit;
   cursor: pointer;
 }
@@ -75,9 +75,9 @@ form {
 input {
   min-height: 44px;
   padding: 0 12px;
-  border: 2px solid #cfa972;
-  background: #0c0906;
-  color: #ffeccb;
+  border: 2px solid #b3cba4;
+  background: #07120f;
+  color: #f6f3dd;
   font: inherit;
 }
 #typing {

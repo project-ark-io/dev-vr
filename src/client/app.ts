@@ -30,6 +30,7 @@ export interface AppParts {
 export class App {
   readonly detail: DetailPanel;
   readonly #terminals: TerminalScreens;
+  readonly #toolbar: Panel;
   readonly #map: SystemMap;
   readonly #system: SystemView;
   readonly #repo: RepoView;
@@ -68,15 +69,15 @@ export class App {
       moved: () => this.#announce(this.detail.reader.position),
     });
     this.detail.panel.moveTo(inFront);
-    const toolbar = createToolbar({
+    this.#toolbar = createToolbar({
       map: () => void store.go(home),
       terminals: () => go({ terminals: { id: null } }),
       smaller: () => this.changeText(-1),
       larger: () => this.changeText(1),
       reload: () => void this.#load(),
     });
-    toolbar.moveTo({ x: 0, y: eyeHeight - 0.72, z: -1.05, yaw: 0, pitch: -0.6 });
-    space.add(toolbar.mesh);
+    this.#toolbar.moveTo({ x: 0, y: eyeHeight - 0.72, z: -1.05, yaw: 0, pitch: -0.6 });
+    space.add(this.#toolbar.mesh);
     store.subscribe((change) => this.#update(change));
     addEventListener('popstate', () => void store.go(readAddress(location.hash)));
   }
@@ -105,6 +106,8 @@ export class App {
   }
 
   start(): void {
+    // Drawn before its font had loaded.
+    this.#toolbar.redraw();
     this.#store.spot = readAddress(location.hash);
     this.#showSpot();
     void this.#load();

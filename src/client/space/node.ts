@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Health } from '../data/systems.ts';
-import { drawCorners, drawHealth, drawText } from '../panels/draw.ts';
+import { drawCorners, drawHealth, drawPlate, drawText, textWidth } from '../panels/draw.ts';
 import { Panel } from '../panels/panel.ts';
 import { colors } from '../panels/theme.ts';
 import type { Place } from './layout.ts';
@@ -105,6 +105,14 @@ export class Node {
     const { width } = context.canvas;
     const { shapeSpace, text: small } = this.#size;
     const top = shapeSpace * pixelsPerMetre;
+    const widest = Math.max(
+      textWidth(context, label.name, 46 * scale),
+      ...label.lines.map((text) => textWidth(context, text, 35 * scale)),
+    );
+    // Like a marker beside a plant. It keeps the text readable in front of bright flowers.
+    const plate = Math.min(width - 4, widest + (label.health ? 96 : 36) * small);
+    const height = (64 + label.lines.length * 52) * small;
+    drawPlate(context, { x: (width - plate) / 2, y: top, width: plate, height });
     const line = { x: width / 2, width: width - 16, align: 'center' as const, halo: true };
     drawText(context, label.name, { ...line, y: top + 30 * small, size: 46 * scale });
     label.lines.forEach((text, index) => {

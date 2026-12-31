@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import {
   colors,
+  garden,
   healthColors,
   readinessColors,
   rowColors,
   shippingColors,
-  sky,
 } from '../src/client/panels/theme.ts';
 
 function brightness(hex: string): number {
@@ -22,8 +22,7 @@ function contrast(one: string, two: string): number {
 }
 
 it('keeps every text color readable on every background it is drawn on', () => {
-  // Stars are too small to sit behind a letter.
-  const behind = [sky.sun, sky.sunLow, sky.hills, sky.farHills];
+  const behind = Object.values(garden);
   const pairs = [
     ...[
       colors.text,
