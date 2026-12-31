@@ -1,6 +1,7 @@
 import { element } from '../element.ts';
 import { askText } from './number.ts';
 import type { TerminalStore } from './store.ts';
+import { connectLiveKeys } from './strokes.ts';
 
 /**
  * The parts of terminals that are ordinary page controls: the passkey prompt belongs to the
@@ -61,6 +62,7 @@ export function connectTerminalControls(
     const failed = "Couldn't add a passkey. Check the code, or make a new one.";
     void attempt(() => store.addPasskey(typed), failed);
   });
+  connectLiveTyping(store, say);
   line.addEventListener('input', () => store.prepare({ text: line.value }));
   typing.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -78,9 +80,30 @@ export function connectTerminalControls(
     if (store.asking && store.asking !== said) say(askText(store.asking));
     said = store.asking;
     setup.hidden = !offered || ready;
-    typing.hidden = !open || store.watched === null;
+    typing.hidden = !open || store.watched === null || store.live.id !== null;
     const text = store.draft && 'text' in store.draft ? store.draft.text : '';
     if (line.value !== text) line.value = text;
   });
   return { unlock, stopAsking: () => store.stopAsking(), type: () => line.focus() };
+}
+
+/** The button for live typing, and the keys themselves while it is on. */
+function connectLiveTyping(store: TerminalStore, say: (text: string) => void): void {
+  const button = element('keys', HTMLButtonElement);
+  button.addEventListener('click', () => {
+    if (store.live.id) return store.live.stop();
+    store.startLive();
+    // So that no button or text field is left with the focus.
+    if (store.live.id) element('space', HTMLCanvasElement).focus();
+  });
+  connectLiveKeys({
+    active: () => store.live.id !== null,
+    press: (stroke) => store.live.press(stroke),
+    stop: () => store.live.stop(),
+    refusePaste: () => say('Only one line can be pasted at a time'),
+  });
+  store.subscribe(() => {
+    button.hidden = !store.lock.open || store.watched === null;
+    button.textContent = store.live.id ? 'Stop typing' : 'Live keyboard';
+  });
 }

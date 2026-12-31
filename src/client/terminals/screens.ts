@@ -2,7 +2,7 @@ import type { Group } from 'three';
 import { home, type Spot, type WorkspaceStore } from '../data/store.ts';
 import type { Panel } from '../panels/panel.ts';
 import { eyeHeight } from '../space/layout.ts';
-import { createTerminalPanel, describeDraft } from './panel.ts';
+import { createTerminalPanel, describeDraft, liveText } from './panel.ts';
 import type { TerminalStore } from './store.ts';
 import { TerminalView } from './view.ts';
 
@@ -56,14 +56,21 @@ export class TerminalScreens {
       if (change === 'draft' && terminals.draft) {
         announce(`Ready to send: ${describeDraft(terminals.draft)}`);
       }
+      if (change === 'live') {
+        const { live, watched, problem } = terminals;
+        const stopped = ['Live typing stopped', problem].filter((part) => part).join('. ');
+        announce(live.id && watched ? liveText(watched.name) : stopped);
+      }
     });
     setInterval(() => {
       if (store.spot.terminals?.id === null && !document.hidden) void terminals.loadList();
     }, listEveryMs);
     document.addEventListener('visibilitychange', () => {
       if (!store.spot.terminals?.id) return;
-      if (document.hidden) terminals.pause();
-      else void terminals.checkLock().then(() => terminals.resume());
+      if (document.hidden) {
+        terminals.live.stop();
+        terminals.pause();
+      } else void terminals.checkLock().then(() => terminals.resume());
     });
   }
 

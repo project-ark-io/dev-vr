@@ -11,7 +11,7 @@ import {
   type ScreenReply,
   type TerminalsReply,
 } from '../../model/api.ts';
-import type { TerminalInput } from '../../model/schema.ts';
+import type { Stroke, TerminalInput } from '../../model/schema.ts';
 
 export class Refused extends Error {
   readonly status: number;
@@ -37,6 +37,7 @@ export interface TerminalCalls {
   /** Waits until the screen differs from `after`. */
   screen(id: string, after: string | null, signal: AbortSignal): Promise<ScreenReply>;
   send(id: string, input: TerminalInput): Promise<void>;
+  press(id: string, strokes: Stroke[]): Promise<void>;
 }
 
 async function call(path: string, options: RequestInit = {}): Promise<unknown> {
@@ -97,4 +98,5 @@ export const serverCalls: TerminalCalls = {
     return read(screenReply, `${terminalPath(id)}${query}`, { signal });
   },
   send: async (id, input) => void (await post(`${terminalPath(id)}/input`, input)),
+  press: async (id, strokes) => void (await post(`${terminalPath(id)}/keys`, { strokes })),
 };

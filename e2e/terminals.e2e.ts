@@ -62,14 +62,20 @@ it('adds a passkey with a code from this computer, then shows the terminals', as
   await said('agent. Terminal. Running agent. storefront · show-order-totals');
 });
 
-it('locks, and unlocks again with the passkey', async () => {
+it('locks even while typing live, and unlocks again with the passkey', async () => {
+  await press('Enter');
+  await page.locator('#keys').click();
+  await said(/^Live: every key goes to agent/);
   await page.locator('#lock').click();
   await said('Terminals are locked');
   expect(await screen()).toContain('Terminals are locked');
+  expect(await page.locator('#keys').isVisible()).toBe(false);
+  await page.keyboard.type('zzz');
   await page.goto(`${address}#/terminals/agent`);
   await expect.poll(() => page.url()).toBe(`${address}#/terminals`);
   await page.locator('#lock').click();
   await said('Terminals are unlocked');
+  expect(await screen()).not.toContain('zzz');
 });
 
 it('is unlocked by a phone without leaving VR', async () => {
@@ -117,6 +123,46 @@ it('types a line from the keyboard', async () => {
   await expect.poll(screen).toContain('You sent: run the tests');
   await press('Escape');
   await said(/^Terminals\. 2 open/);
+});
+
+it('sends every key as it is pressed while live typing is on', async () => {
+  await page.goto(`${address}#/terminals/shell`);
+  const keys = page.locator('#keys');
+  await keys.click();
+  await said(/^Live: every key goes to shell/);
+  const shell = () => page.evaluate(async () => (await fetch('/api/terminals/shell')).text());
+  await page.keyboard.type('npm tesst');
+  for (const key of ['Backspace', 'Backspace', 't']) await page.keyboard.press(key);
+  await expect.poll(shell).toContain('"npm test"');
+  // Keys that mean something to the page belong to the terminal now.
+  for (const key of ['Escape', 'Tab', 'ArrowLeft', '+']) await page.keyboard.press(key);
+  await page.keyboard.press('Control+c');
+  await expect.poll(shell).toContain('npm test+^C');
+  expect(page.url()).toBe(`${address}#/terminals/shell`);
+  await page.keyboard.press('Control+Shift+Enter');
+  await said('Live typing stopped');
+  const before = await shell();
+  await press('-');
+  await said(/^Text size/);
+  expect(await shell()).toBe(before);
+});
+
+it('types live in VR only after it is chosen, and a pinch can only stop it', async () => {
+  await page.goto(`${address}?controls=off&live#/terminals/shell`);
+  await expect.poll(() => page.locator('#keys').isVisible()).toBe(true);
+  await page.locator('#enter').click();
+  await page.waitForFunction(() => window.emulatedHeadset?.activeSession);
+  await page.evaluate(() => (window.emulatedHeadset.primaryInputMode = 'hand'));
+  const shell = () => page.evaluate(async () => (await fetch('/api/terminals/shell')).text());
+  const button = { right: 26, up: -15.5 };
+  await space.pinch(page, button);
+  await said(/^Live: every key goes to shell/);
+  await page.keyboard.type('from vr');
+  await expect.poll(shell).toContain('from vr');
+  await space.pinch(page, button);
+  await said('Live typing stopped');
+  await page.keyboard.type('zzz');
+  expect(await shell()).not.toContain('zzz');
 });
 
 it('never answers an agent with one pinch', async () => {

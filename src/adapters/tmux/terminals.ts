@@ -1,10 +1,11 @@
 import { basename } from 'node:path';
 import { z } from 'zod';
 import type { TerminalAdapter } from '../../model/adapters.ts';
-import type { Screen, Terminal, TerminalInput, TerminalKey } from '../../model/schema.ts';
+import type { Screen, Stroke, Terminal, TerminalInput, TerminalKey } from '../../model/schema.ts';
 import { parseSettings } from '../../workspace/config.ts';
 import { run, type Run } from '../command.ts';
 import { readLines } from './colors.ts';
+import { keyName } from './keys.ts';
 
 const settingsSchema = z.strictObject({
   /** A separate tmux server's name. Leave out for the usual one. */
@@ -85,6 +86,17 @@ export class Tmux implements TerminalAdapter {
   }
 
   async send(id: string, { text, key }: TerminalInput): Promise<boolean> {
+    return this.#type(id, [...(text ? [literal(text)] : []), ...(key ? [[keyNames[key]]] : [])]);
+  }
+
+  async press(id: string, strokes: Stroke[]): Promise<boolean> {
+    const keys = strokes.map((stroke) =>
+      'text' in stroke ? literal(stroke.text) : [keyName(stroke)],
+    );
+    return this.#type(id, keys);
+  }
+
+  async #type(id: string, keys: string[][]): Promise<boolean> {
     const target = paneId(id);
     if (!target) return false;
     try {
@@ -92,10 +104,7 @@ export class Tmux implements TerminalAdapter {
       if (!scrolled.trim()) return false;
       // While someone is scrolling back, keys would go to the scrolling and not to the program.
       if (scrolled.trim() !== '0') await this.#tmux('send-keys', '-t', target, '-X', 'cancel');
-      // tmux reads a final ";" as its own separator, even in literal text.
-      const typed = text?.replace(/;$/, '\\;');
-      if (typed) await this.#tmux('send-keys', '-t', target, '-l', '--', typed);
-      if (key) await this.#tmux('send-keys', '-t', target, keyNames[key]);
+      for (const key of keys) await this.#tmux('send-keys', '-t', target, ...key);
       return true;
     } catch (error) {
       if (isGone(error)) return false;
@@ -121,6 +130,9 @@ export class Tmux implements TerminalAdapter {
     return { repo: address && basename(address, '.git'), branch };
   }
 }
+
+/** tmux reads a final ";" as its own separator, even in literal text. */
+const literal = (text: string) => ['-l', '--', text.replace(/;$/, '\\;')];
 
 const paneId = (id: string) => (/^%\d{1,9}$/.test(id) ? id : null);
 

@@ -2,8 +2,9 @@ import type { LockReply } from '../../model/api.ts';
 import type { Screen, Terminal, TerminalInput, TerminalKey } from '../../model/schema.ts';
 import type { Load } from '../data/store.ts';
 import { Refused, type TerminalCalls } from './calls.ts';
+import { LiveTyping } from './live.ts';
 
-export type TerminalChange = 'lock' | 'list' | 'screen' | 'draft';
+export type TerminalChange = 'lock' | 'list' | 'screen' | 'draft' | 'live';
 /** What is waiting to be sent. Nothing leaves the headset until it is confirmed. */
 export type Draft = { text: string } | { key: TerminalKey } | null;
 
@@ -22,6 +23,8 @@ export class TerminalStore {
   /** A problem worth showing beside the draft. */
   problem: string | null = null;
 
+  /** A keyboard's keys going straight to the watched terminal. */
+  readonly live: LiveTyping;
   readonly #calls: TerminalCalls;
   readonly #listeners = new Set<(change: TerminalChange) => void>();
   #watched: string | null = null;
@@ -31,6 +34,14 @@ export class TerminalStore {
 
   constructor(calls: TerminalCalls) {
     this.#calls = calls;
+    this.live = new LiveTyping({
+      send: (id, strokes) => calls.press(id, strokes),
+      changed: () => this.#tell('live'),
+      failed: (error) => {
+        this.problem = 'Keys may be lost. Check the screen';
+        if (isLocked(error)) void this.checkLock();
+      },
+    });
   }
 
   subscribe(listener: (change: TerminalChange) => void): void {
@@ -138,6 +149,14 @@ export class TerminalStore {
     this.#tell('draft');
   }
 
+  /** Only for a screen that can be seen, so nobody types blind. */
+  startLive(): void {
+    if (!this.watched || this.screen.status !== 'ready') return;
+    this.draft = null;
+    this.problem = null;
+    this.live.start(this.watched.id);
+  }
+
   /** Sends what was prepared. Text can be followed by Enter in the same step. */
   async send(thenEnter = false): Promise<boolean> {
     const { draft } = this;
@@ -202,6 +221,9 @@ export class TerminalStore {
   }
 
   #tell(change: TerminalChange): void {
+    const { id } = this.live;
+    const canType = this.lock.open && this.watched?.id === id && this.screen.status === 'ready';
+    if (id && !canType) this.live.stop();
     for (const listener of this.#listeners) listener(change);
   }
 }

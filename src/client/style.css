@@ -83,7 +83,7 @@ input {
 #typing {
   flex: 1;
 }
-#typing:not([hidden]) ~ #help {
+#keys:not([hidden]) ~ #help {
   display: none;
 }
 #line {

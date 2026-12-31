@@ -11,8 +11,9 @@ import type {
   TerminalsReply,
 } from '../../model/api.ts';
 import type { TerminalAdapter } from '../../model/adapters.ts';
-import { terminalInput } from '../../model/schema.ts';
+import { strokesSchema, terminalInput } from '../../model/schema.ts';
 import type { KeyFile } from './key-file.ts';
+import { LiveLog } from './live-log.ts';
 import { longestMs, type Lock, type Visitor } from './lock.ts';
 
 const cookieName = '__Host-dev-vr-unlock';
@@ -54,12 +55,14 @@ export class TerminalRoutes {
   readonly #terminals: TerminalAdapter | null;
   readonly #lock: Lock;
   readonly #file: KeyFile;
+  readonly #live: LiveLog;
   #waiting = 0;
 
   constructor({ terminals, lock, file }: TerminalParts) {
     this.#terminals = terminals;
     this.#lock = lock;
     this.#file = file;
+    this.#live = new LiveLog((user, event) => file.note(user, event));
   }
 
   async handle(request: IncomingMessage, response: ServerResponse, user: string): Promise<void> {
@@ -101,7 +104,7 @@ export class TerminalRoutes {
       const terminals = await this.#terminals.listTerminals();
       return { status: 200, body: { terminals } satisfies TerminalsReply };
     }
-    const match = /^\/api\/terminals\/([^/]{1,100})(\/input)?$/.exec(url.pathname);
+    const match = /^\/api\/terminals\/([^/]{1,100})(\/input|\/keys)?$/.exec(url.pathname);
     const id = match?.[1] ? decode(match[1]) : null;
     if (id === null) return refuse(404, 'Not found');
     if (request.method === 'GET' && !match?.[2]) {
@@ -109,6 +112,11 @@ export class TerminalRoutes {
       return this.#waitForScreen(id, { after, isOpen, isGone: () => response.destroyed });
     }
     if (request.method !== 'POST' || !match?.[2]) return refuse(405, 'Not allowed');
+    if (match[2] === '/keys') {
+      const { strokes } = strokesSchema.parse(await readBody(request));
+      this.#live.add(user, id, strokes.length);
+      return (await this.#terminals.press(id, strokes)) ? { status: 200, body: {} } : gone;
+    }
     const input = terminalInput.safeParse(await readBody(request));
     if (!input.success) return refuse(400, 'Send one line of text, a key, or both');
     // Written down first, so nothing is ever sent without a record.
