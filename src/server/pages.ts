@@ -11,6 +11,9 @@ const types: Record<string, string> = {
   '.woff': 'font/woff',
 };
 
+/** Addresses that are easier to type than their files. */
+const names: Record<string, string> = { '/': '/index.html', '/approve': '/approve.html' };
+
 export const pageHeaders = {
   'content-security-policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -33,7 +36,7 @@ export async function builtPages(folder: string): Promise<Fallback> {
   }
   return (request, response) => {
     const path = (request.url ?? '/').split('?')[0] ?? '/';
-    const file = files.get(path === '/' ? '/index.html' : path);
+    const file = files.get(names[path] ?? path);
     if (!file) return void response.writeHead(404, pageHeaders).end('Not found');
     response.writeHead(200, { ...pageHeaders, 'content-type': file.type });
     response.end(request.method === 'HEAD' ? undefined : file.body);

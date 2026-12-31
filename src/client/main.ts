@@ -2,6 +2,7 @@ import { App } from './app.ts';
 import { Refresher } from './data/refresh.ts';
 import { serverSource } from './data/source.ts';
 import { WorkspaceStore } from './data/store.ts';
+import { element } from './element.ts';
 import { connectKeyboard } from './keyboard.ts';
 import { serverCalls } from './terminals/calls.ts';
 import { connectTerminalControls } from './terminals/controls.ts';
@@ -11,12 +12,6 @@ import { connectMouse } from './space/mouse.ts';
 import { Stage } from './space/stage.ts';
 import '@fontsource/vt323/latin.css';
 import './style.css';
-
-function element<T extends HTMLElement>(id: string, type: new () => T): T {
-  const found = document.getElementById(id);
-  if (!(found instanceof type)) throw new Error(`Missing element: ${id}`);
-  return found;
-}
 
 const canvas = element('space', HTMLCanvasElement);
 const enter = element('enter', HTMLButtonElement);

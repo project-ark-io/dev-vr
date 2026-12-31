@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unlock your headset · Dev VR</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/client/approve.ts"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Unlock your headset</h1>
+      <form id="approve" hidden>
+        <label for="number">Number in your headset</label>
+        <input
+          id="number"
+          inputmode="numeric"
+          autocomplete="off"
+          pattern="[0-9]{4}"
+          maxlength="4"
+          title="The four digits in your headset"
+          aria-describedby="warning"
+          required
+        />
+        <p id="warning">
+          This opens your terminals. Only enter a number you can see in your own headset.
+        </p>
+        <button type="submit">Unlock headset</button>
+      </form>
+      <form id="setup" hidden>
+        <p>Add this phone first. You only do this once.</p>
+        <label for="code">Setup code</label>
+        <input
+          id="code"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          aria-describedby="where"
+          required
+        />
+        <p id="where">
+          Run <code>npm run passkey -- add</code> on your computer to get one. It lasts 10 minutes.
+        </p>
+        <button type="submit">Add this phone</button>
+      </form>
+      <p id="note" role="status"></p>
+    </main>
+  </body>
+</html>

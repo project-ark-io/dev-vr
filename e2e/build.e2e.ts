@@ -44,6 +44,14 @@ it('serves every file the page loads, within the size budget and without the emu
   }
 });
 
+it('keeps the page for phones small', async () => {
+  const html = await (await read('/approve')).text();
+  const files = [...html.matchAll(/(?:src|href)="(\/[^"]+\.js)"/g)].map((match) => match[1] ?? '');
+  expect(files.length).toBeGreaterThan(0);
+  const scripts = await Promise.all(files.map(async (file) => (await read(file)).text()));
+  expect(gzipSync(scripts.join('')).length).toBeLessThan(40_000);
+});
+
 it('serves nothing outside the build', async () => {
   for (const path of ['/package.json', '/../package.json', '/%2e%2e/package.json']) {
     expect((await read(path)).status).toBe(404);

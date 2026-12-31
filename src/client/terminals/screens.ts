@@ -8,6 +8,7 @@ import { TerminalView } from './view.ts';
 
 export interface TerminalControls {
   unlock: () => void;
+  stopAsking: () => void;
   type: () => void;
 }
 
@@ -35,6 +36,7 @@ export class TerminalScreens {
     this.view = new TerminalView(terminals, {
       open: (id) => void store.go({ ...home, terminals: { id } }),
       unlock: controls.unlock,
+      stopAsking: controls.stopAsking,
       textScale,
     });
     this.#panel = createTerminalPanel(terminals, {

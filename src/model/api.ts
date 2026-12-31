@@ -53,11 +53,22 @@ export const lockReply = z.strictObject({
   open: z.boolean(),
 });
 
+/** A device waiting to be unlocked by another. It shows the number and keeps the secret. */
+export const askReply = z.strictObject({
+  number: z.string().regex(/^\d{4}$/),
+  secret: z.string().min(1),
+});
+
+/** Whether the waiting device is unlocked yet. */
+export const collectReply = z.strictObject({ open: z.boolean() });
+
 export const terminalsReply = z.strictObject({ terminals: z.array(terminalSchema) });
 
 /** `stamp` names this exact screen. Send it back to wait for the next change. */
 export const screenReply = z.strictObject({ stamp: z.string(), screen: screenSchema });
 
+export type AskReply = z.infer<typeof askReply>;
+export type CollectReply = z.infer<typeof collectReply>;
 export type LockReply = z.infer<typeof lockReply>;
 export type TerminalsReply = z.infer<typeof terminalsReply>;
 export type ScreenReply = z.infer<typeof screenReply>;

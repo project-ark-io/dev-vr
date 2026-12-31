@@ -11,6 +11,7 @@ const file = new KeyFile(folder);
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
+let phone: Page;
 const errors: string[] = [];
 
 const said = (text: string | RegExp) => space.said(page, text);
@@ -26,8 +27,12 @@ beforeAll(async () => {
   context = await browser.newContext();
   page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
-  // Chrome's own pretend passkey device, which always recognizes its owner.
-  const devtools = await context.newCDPSession(page);
+  await addPasskeyDevice(page);
+}, 60_000);
+
+/** Chrome's own pretend passkey device, which always recognizes its owner. */
+async function addPasskeyDevice(owner: Page): Promise<void> {
+  const devtools = await owner.context().newCDPSession(owner);
   await devtools.send('WebAuthn.enable');
   await devtools.send('WebAuthn.addVirtualAuthenticator', {
     options: {
@@ -38,7 +43,7 @@ beforeAll(async () => {
       isUserVerified: true,
     },
   });
-}, 60_000);
+}
 afterAll(async () => {
   await browser?.close();
   expect(errors).toEqual([]);
@@ -65,6 +70,40 @@ it('locks, and unlocks again with the passkey', async () => {
   await expect.poll(() => page.url()).toBe(`${address}#/terminals`);
   await page.locator('#lock').click();
   await said('Terminals are unlocked');
+});
+
+it('is unlocked by a phone without leaving VR', async () => {
+  const phones = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  phone = await phones.newPage();
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await addPasskeyDevice(phone);
+  // Only the phone's passkey is left, as on a headset that never had one.
+  for (const { id } of file.passkeys) file.remove(id);
+  await phone.goto(`${address}approve`);
+  await phone.locator('#code').fill(file.newCode());
+  await phone.locator('#setup button').click();
+  await phone.getByText('This phone is added.').waitFor();
+
+  await page.goto(`${address}?controls=off&phone#/terminals`);
+  await page.locator('#ask').waitFor();
+  await page.locator('#enter').click();
+  await page.waitForFunction(() => window.emulatedHeadset?.activeSession);
+  await page.evaluate(() => (window.emulatedHeadset.primaryInputMode = 'hand'));
+  await space.pinch(page, { right: 0, up: -2 });
+  await said(/^On your phone, open localhost:5191\/approve and enter \d{4}$/);
+  const number = /\d{4}$/.exec((await page.locator('#live').textContent()) ?? '')?.[0] ?? '';
+  await phone.locator('#number').fill(number === '1000' ? '1001' : '1000');
+  await phone.locator('#approve button').click();
+  await phone.getByText(/^No headset is showing that number/).waitFor();
+  expect(await screen()).toContain('Terminals are locked');
+  await phone.locator('#number').fill(number);
+  await phone.locator('#approve button').click();
+  await phone.getByText(/^Done/).waitFor();
+  await said('Terminals are unlocked');
+  expect(await screen()).toContain('stamp');
+  await phones.close();
+  await page.goto(`${address}#/terminals`);
+  await expect.poll(() => page.locator('#lock').textContent()).toBe('Lock terminals');
 });
 
 it('types a line from the keyboard', async () => {

@@ -7,11 +7,13 @@ import { Graph, type GraphItem } from '../space/graph.ts';
 import { around, eyeHeight, gridPlace, type Place } from '../space/layout.ts';
 import type { View } from '../space/view.ts';
 import { safeLine } from '../text/safe.ts';
+import { approveAddress, askText, createNumber } from './number.ts';
 import type { TerminalStore } from './store.ts';
 
 export interface TerminalViewActions {
   open: (id: string) => void;
   unlock: () => void;
+  stopAsking: () => void;
   textScale: () => number;
 }
 
@@ -34,7 +36,7 @@ export class TerminalView implements View {
   }
 
   rebuild(): void {
-    const { lock, list } = this.#store;
+    const { lock, list, asking } = this.#store;
     const terminals = lock.open && list.status === 'ready' ? list.value : [];
     this.#graph.rebuild(
       terminals.map((terminal, index) => this.#item(terminal, gridPlace(index, terminals.length))),
@@ -46,15 +48,18 @@ export class TerminalView implements View {
     if (terminals.length > 0) return;
     const canUnlock = lock.offered && lock.ready && !lock.open;
     const press = canUnlock ? this.#actions.unlock : null;
-    this.#message = createMessage(this.describe(), press, 'Unlock');
+    this.#message = asking
+      ? createNumber(asking, this.#actions.stopAsking)
+      : createMessage(this.describe(), press, 'Unlock');
     this.#message.moveTo({ x: 0, y: eyeHeight, z: -1.6, yaw: 0, pitch: 0 });
     this.group.add(this.#message.mesh);
   }
 
   describe(): string {
-    const { lock, list } = this.#store;
+    const { lock, list, asking } = this.#store;
     if (!lock.offered) return 'This workspace has no terminals';
-    if (!lock.ready) return 'Add a passkey first, on the page outside VR';
+    if (!lock.ready) return `Add your phone first, at ${approveAddress()}`;
+    if (asking) return askText(asking);
     if (!lock.open) return 'Terminals are locked';
     if (list.status === 'loading') return 'Loading terminals…';
     if (list.status === 'failed') return "Couldn't load terminals";
@@ -67,8 +72,8 @@ export class TerminalView implements View {
 
   open(): boolean {
     if (this.#graph.open()) return true;
-    const { lock } = this.#store;
-    if (lock.ready && !lock.open) this.#actions.unlock();
+    const { lock, asking } = this.#store;
+    if (lock.ready && !lock.open && !asking) this.#actions.unlock();
     return false;
   }
 

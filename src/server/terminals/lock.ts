@@ -7,6 +7,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
+import { Asks } from './asks.ts';
 import type { KeyFile, Passkey } from './key-file.ts';
 
 /** Who is asking, and from which address. A passkey is tied to both. */
@@ -40,12 +41,14 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 export class Lock {
   readonly #file: KeyFile;
   readonly #now: () => number;
+  readonly #asks: Asks;
   readonly #sessions = new Map<string, Session>();
   readonly #challenges = new Map<string, { visitor: Visitor; use: string; expiresAt: number }>();
 
   constructor(file: KeyFile, now: () => number = Date.now) {
     this.#file = file;
     this.#now = now;
+    this.#asks = new Asks(now);
   }
 
   isReady(visitor: Visitor): boolean {
@@ -96,12 +99,16 @@ export class Lock {
   }
 
   async startUnlock(visitor: Visitor) {
+    return this.#startCheck(visitor, 'unlock');
+  }
+
+  async #startCheck(visitor: Visitor, use: string) {
     const options = await generateAuthenticationOptions({
       rpID: visitor.host,
       userVerification: 'required',
       allowCredentials: this.#passkeysOf(visitor).map(({ id }) => ({ id })),
     });
-    this.#remember(options.challenge, visitor, 'unlock');
+    this.#remember(options.challenge, visitor, use);
     return options;
   }
 
@@ -110,11 +117,60 @@ export class Lock {
     visitor: Visitor,
     response: AuthenticationResponseJSON,
   ): Promise<string | null> {
+    const passkeyId = await this.#check(visitor, response, 'unlock');
+    if (!passkeyId) return null;
+    this.#file.note(visitor.user, 'unlocked terminals');
+    return this.#open(visitor, passkeyId);
+  }
+
+  /** Lets this device wait for another one, such as a phone, to unlock it. Null without a passkey. */
+  ask(visitor: Visitor) {
+    return this.isReady(visitor) ? this.#asks.add(visitor) : null;
+  }
+
+  /** Null when no waiting device shows this number. */
+  async startApproval(visitor: Visitor, number: string) {
+    const id = this.#asks.find(visitor, number);
+    return id ? this.#startCheck(visitor, `approve ${id}`) : null;
+  }
+
+  /** The passkey answers for one waiting device only. It doesn't unlock the device it is on. */
+  async finishApproval(
+    visitor: Visitor,
+    number: string,
+    response: AuthenticationResponseJSON,
+  ): Promise<boolean> {
+    const id = this.#asks.find(visitor, number);
+    if (!id) return false;
+    const passkeyId = await this.#check(visitor, response, `approve ${id}`);
+    if (!passkeyId || !this.#asks.approve(id, passkeyId)) return false;
+    this.#file.note(visitor.user, 'approved another device');
+    return true;
+  }
+
+  /** Returns a new session token once approved, or null when the wait is over. */
+  collect(visitor: Visitor, secret: string): { token: string } | 'waiting' | null {
+    const answer = this.#asks.collect(visitor, secret);
+    if (!answer || answer === 'waiting') return answer;
+    this.#file.note(visitor.user, 'unlocked terminals on the approved device');
+    return { token: this.#open(visitor, answer.passkeyId) };
+  }
+
+  stopAsking(secret: string): void {
+    this.#asks.drop(secret);
+  }
+
+  /** Returns the id of the passkey that gave this answer, or null. */
+  async #check(
+    visitor: Visitor,
+    response: AuthenticationResponseJSON,
+    use: string,
+  ): Promise<string | null> {
     const passkey = this.#passkeysOf(visitor).find(({ id }) => id === response.id);
     if (!passkey) return null;
     const { verified, authenticationInfo } = await verifyAuthenticationResponse({
       response,
-      expectedChallenge: (challenge) => this.#use(challenge, visitor, 'unlock'),
+      expectedChallenge: (challenge) => this.#use(challenge, visitor, use),
       expectedOrigin: visitor.origin,
       expectedRPID: visitor.host,
       requireUserVerification: true,
@@ -126,8 +182,7 @@ export class Lock {
     });
     if (!verified) return null;
     this.#file.setCounter(passkey.id, authenticationInfo.newCounter);
-    this.#file.note(visitor.user, 'unlocked terminals');
-    return this.#open(visitor, passkey.id);
+    return passkey.id;
   }
 
   isOpen(visitor: Visitor, token: string | null): boolean {

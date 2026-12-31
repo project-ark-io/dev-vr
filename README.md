@@ -36,11 +36,14 @@ npm start -- --address vr.lab.example.com
 
 ## Terminals
 
-A terminal can do anything you can, so signing in at the gateway is not enough. This computer has its own lock, opened with a passkey: your fingerprint, face or PIN. Each passkey works for one person at one address.
+A terminal can do anything you can, so signing in at the gateway is not enough. This computer has its own lock, opened with a passkey: your fingerprint, face or PIN. Keep it on your phone and use it to unlock the headset. Each passkey works for one person at one address.
 
 1. On this computer, run `npm run passkey -- add` to get a one-time code. It works for 10 minutes.
-2. Open the app, before entering VR, and enter the code under **Terminal setup code**.
-3. After that, choose **Unlock terminals** and then enter VR.
+2. On your phone, open the app's address with `/approve` on the end, such as `https://vr.lab.example.com/approve`, and enter the code.
+3. In VR, open **Terminals** and choose **Unlock**. It shows a number.
+4. Enter that number on your phone, on the same page. Only ever enter a number you can see in your own headset.
+
+To unlock a device with a passkey of its own, enter the setup code on the app's main page instead, then choose **Unlock terminals**.
 
 They lock again after 30 minutes without use, after 8 hours, when you choose **Lock terminals**, and when the server restarts. Typing and keys are only prepared at first; a second press sends them.
 

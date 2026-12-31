@@ -3,7 +3,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import { z } from 'zod';
-import type { LockReply, ScreenReply, TerminalsReply } from '../../model/api.ts';
+import type {
+  AskReply,
+  CollectReply,
+  LockReply,
+  ScreenReply,
+  TerminalsReply,
+} from '../../model/api.ts';
 import type { TerminalAdapter } from '../../model/adapters.ts';
 import { terminalInput } from '../../model/schema.ts';
 import type { KeyFile } from './key-file.ts';
@@ -30,6 +36,9 @@ const setupStart = z.strictObject({ code: z.string().max(100) });
 /** The library checks everything inside a passkey response. */
 const passkeyResponse = z.looseObject({ id: z.string().max(2000) });
 const setupFinish = setupStart.extend({ response: passkeyResponse });
+const approveStart = z.strictObject({ number: z.string().regex(/^\d{4}$/) });
+const approveFinish = approveStart.extend({ response: passkeyResponse });
+const askSecret = z.strictObject({ secret: z.string().max(100) });
 const unlockFinish = z.strictObject({ response: passkeyResponse });
 
 export interface TerminalParts {
@@ -133,9 +142,44 @@ export class TerminalRoutes {
       const opened = await this.#lock.finishUnlock(visitor, answer).catch(() => null);
       return opened ? { status: 200, body: {}, token: opened } : failed;
     }
+    if (/^\/api\/lock\/(ask|approve)/.test(path)) return this.#changeAsk(path, visitor, body);
     if (path === '/api/lock/close') {
       this.#lock.close(token);
       return { status: 200, body: {}, token: '' };
+    }
+    return refuse(404, 'Not found');
+  }
+
+  /** One device asks, another approves it with a passkey, and the first collects the answer. */
+  async #changeAsk(path: string, visitor: Visitor, body: unknown): Promise<Reply> {
+    const noNumber = refuse(404, 'Nothing is waiting with that number');
+    if (path === '/api/lock/ask') {
+      const asked = this.#lock.ask(visitor);
+      return asked
+        ? { status: 200, body: asked satisfies AskReply }
+        : refuse(403, 'Add a passkey first');
+    }
+    if (path === '/api/lock/ask-collect') {
+      const answer = this.#lock.collect(visitor, askSecret.parse(body).secret);
+      if (answer === null) return refuse(410, 'That request is over');
+      if (answer === 'waiting') {
+        return { status: 200, body: { open: false } satisfies CollectReply };
+      }
+      return { status: 200, body: { open: true } satisfies CollectReply, token: answer.token };
+    }
+    if (path === '/api/lock/ask-stop') {
+      this.#lock.stopAsking(askSecret.parse(body).secret);
+      return { status: 200, body: {} };
+    }
+    if (path === '/api/lock/approve-start') {
+      const options = await this.#lock.startApproval(visitor, approveStart.parse(body).number);
+      return options ? { status: 200, body: options } : noNumber;
+    }
+    if (path === '/api/lock/approve') {
+      const { number, response } = approveFinish.parse(body);
+      const answer = response as unknown as AuthenticationResponseJSON;
+      const approved = await this.#lock.finishApproval(visitor, number, answer).catch(() => false);
+      return approved ? { status: 200, body: {} } : refuse(403, 'That passkey did not work');
     }
     return refuse(404, 'Not found');
   }
