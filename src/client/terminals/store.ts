@@ -9,10 +9,13 @@ export type Draft = { text: string } | { key: TerminalKey } | null;
 
 const closed: LockReply = { offered: false, ready: false, open: false };
 const retryMs = 2000;
+const collectEveryMs = 1500;
 
 /** The lock, the open terminals and the one being watched. */
 export class TerminalStore {
   lock: LockReply = closed;
+  /** The number to enter on another device, while this one waits to be unlocked by it. */
+  asking: string | null = null;
   list: Load<Terminal[]> = { status: 'loading' };
   screen: Load<Screen> = { status: 'loading' };
   draft: Draft = null;
@@ -24,6 +27,7 @@ export class TerminalStore {
   #watched: string | null = null;
   #watching = new AbortController();
   #sending = false;
+  #askSecret: string | null = null;
 
   constructor(calls: TerminalCalls) {
     this.#calls = calls;
@@ -50,8 +54,41 @@ export class TerminalStore {
 
   /** Throws when the passkey is refused or cancelled. */
   async unlock(): Promise<void> {
+    this.stopAsking();
     await this.#calls.unlock();
     await this.checkLock();
+  }
+
+  /** Waits for another device to unlock this one. False when it was stopped or took too long. */
+  async ask(): Promise<boolean> {
+    this.stopAsking();
+    const { number, secret } = await this.#calls.ask();
+    this.#askSecret = secret;
+    this.asking = number;
+    this.#tell('lock');
+    while (this.#askSecret === secret) {
+      await new Promise((resolve) => setTimeout(resolve, collectEveryMs));
+      if (this.#askSecret !== secret) return false;
+      const answer = await this.#calls.collect(secret).catch((error: unknown) => {
+        // Anything but a refusal is a lost connection, which may come back.
+        return error instanceof Refused ? null : { open: false };
+      });
+      if (this.#askSecret !== secret) return false;
+      if (answer && !answer.open) continue;
+      this.#askSecret = null;
+      this.asking = null;
+      await this.checkLock();
+      return this.lock.open;
+    }
+    return false;
+  }
+
+  stopAsking(): void {
+    if (!this.#askSecret) return;
+    void this.#calls.stopAsking(this.#askSecret).catch(() => {});
+    this.#askSecret = null;
+    this.asking = null;
+    this.#tell('lock');
   }
 
   async addPasskey(code: string): Promise<void> {

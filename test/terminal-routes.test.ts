@@ -114,6 +114,30 @@ describe('terminal routes', () => {
     expect(log).not.toContain('secret words');
   });
 
+  it('unlock a second device that was approved with a passkey', async () => {
+    const asked = (await ask('POST', '/api/lock/ask', { body: {} })).body;
+    const { number, secret } = asked;
+    const collect = () => ask('POST', '/api/lock/ask-collect', { body: { secret } });
+    expect(await collect()).toMatchObject({ status: 200, body: { open: false } });
+    const wrong = await ask('POST', '/api/lock/approve-start', { body: { number: '0000' } });
+    expect(wrong.status).toBe(404);
+    const started = await ask('POST', '/api/lock/approve-start', { body: { number } });
+    const challenge = String(started.body['challenge']);
+    const response = device.answer({ host, origin, challenge });
+    const foreign = { origin: 'https://hello.lab.example.com' };
+    const body = { number, response };
+    expect((await ask('POST', '/api/lock/approve', { body, headers: foreign })).status).toBe(403);
+    const approved = await ask('POST', '/api/lock/approve', { body });
+    expect(approved).toMatchObject({ status: 200, body: {} });
+    // The phone approves without opening terminals on itself.
+    expect(approved.cookie).toBeUndefined();
+    const collected = await collect();
+    expect(collected.body).toEqual({ open: true });
+    const headers = { cookie: collected.cookie?.split(';')[0] ?? '' };
+    expect((await ask('GET', '/api/terminals', { headers })).status).toBe(200);
+    expect((await collect()).status).toBe(410);
+  });
+
   it('refuse typing from another site, as a form, or with hidden control characters', async () => {
     const send = vi.spyOn(terminals, 'send');
     const refusals = [

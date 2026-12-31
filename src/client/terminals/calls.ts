@@ -1,8 +1,12 @@
 import type { z } from 'zod';
 import {
+  askReply,
+  collectReply,
   lockReply,
   screenReply,
   terminalsReply,
+  type AskReply,
+  type CollectReply,
   type LockReply,
   type ScreenReply,
   type TerminalsReply,
@@ -22,6 +26,12 @@ export interface TerminalCalls {
   /** Asks for the passkey. Has to be started by a press. */
   unlock(): Promise<void>;
   addPasskey(code: string): Promise<void>;
+  /** Waits for another device, such as a phone, to unlock this one. */
+  ask(): Promise<AskReply>;
+  collect(secret: string): Promise<CollectReply>;
+  stopAsking(secret: string): Promise<void>;
+  /** Unlocks the device showing this number, with the passkey on this one. */
+  approve(number: string): Promise<void>;
   close(): Promise<void>;
   list(): Promise<TerminalsReply>;
   /** Waits until the screen differs from `after`. */
@@ -50,15 +60,27 @@ function answerOf(credential: Credential | null): unknown {
   return credential.toJSON();
 }
 
+async function askPasskey(options: unknown): Promise<unknown> {
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+    options as PublicKeyCredentialRequestOptionsJSON,
+  );
+  return answerOf(await navigator.credentials.get({ publicKey }));
+}
+
 const terminalPath = (id: string) => `/api/terminals/${encodeURIComponent(id)}`;
 
 export const serverCalls: TerminalCalls = {
   lock: () => read(lockReply, '/api/lock'),
   unlock: async () => {
-    const options = (await post('/api/lock/unlock-start')) as PublicKeyCredentialRequestOptionsJSON;
-    const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options);
-    const response = answerOf(await navigator.credentials.get({ publicKey }));
+    const response = await askPasskey(await post('/api/lock/unlock-start'));
     await post('/api/lock/unlock', { response });
+  },
+  ask: async () => askReply.parse(await post('/api/lock/ask')),
+  collect: async (secret) => collectReply.parse(await post('/api/lock/ask-collect', { secret })),
+  stopAsking: async (secret) => void (await post('/api/lock/ask-stop', { secret })),
+  approve: async (number) => {
+    const response = await askPasskey(await post('/api/lock/approve-start', { number }));
+    await post('/api/lock/approve', { number, response });
   },
   addPasskey: async (code) => {
     const options = (await post('/api/lock/setup-start', {

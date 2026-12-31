@@ -1,10 +1,6 @@
+import { element } from '../element.ts';
+import { askText } from './number.ts';
 import type { TerminalStore } from './store.ts';
-
-function element<T extends HTMLElement>(id: string, type: new () => T): T {
-  const found = document.getElementById(id);
-  if (!(found instanceof type)) throw new Error(`Missing element: ${id}`);
-  return found;
-}
 
 /**
  * The parts of terminals that are ordinary page controls: the passkey prompt belongs to the
@@ -13,13 +9,15 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 export function connectTerminalControls(
   store: TerminalStore,
   announce: (text: string) => void,
-): { unlock: () => void; type: () => void } {
+): { unlock: () => void; stopAsking: () => void; type: () => void } {
   const lock = element('lock', HTMLButtonElement);
+  const ask = element('ask', HTMLButtonElement);
   const setup = element('setup', HTMLFormElement);
   const code = element('code', HTMLInputElement);
   const typing = element('typing', HTMLFormElement);
   const line = element('line', HTMLInputElement);
   const note = element('note', HTMLParagraphElement);
+  let said: string | null = null;
   const presenting = () => document.body.classList.contains('presenting');
 
   const say = (text: string) => {
@@ -38,15 +36,24 @@ export function connectTerminalControls(
       lock.disabled = false;
     }
   };
+  const askPhone = async () => {
+    try {
+      if (await store.ask()) say('Terminals are unlocked');
+      else if (!store.asking) say('Not unlocked. Ask again when your phone is ready.');
+    } catch {
+      say("Couldn't ask your phone. Try again.");
+    }
+  };
   const unlock = () => {
-    // The browser's passkey prompt can't be shown inside VR.
-    if (presenting()) return say('Leave VR, unlock terminals on the page, then come back');
+    // The browser's passkey prompt can't be shown inside VR, but a phone can answer instead.
+    if (presenting()) return void askPhone();
     void attempt(() => store.unlock(), "Couldn't unlock. Try again with your passkey.");
   };
   lock.addEventListener('click', () => {
     if (store.lock.open) void store.close().then(() => say('Terminals are locked'));
     else unlock();
   });
+  ask.addEventListener('click', () => (store.asking ? store.stopAsking() : void askPhone()));
   setup.addEventListener('submit', (event) => {
     event.preventDefault();
     const typed = code.value;
@@ -66,10 +73,14 @@ export function connectTerminalControls(
     const { offered, ready, open } = store.lock;
     lock.hidden = !offered || !ready;
     lock.textContent = open ? 'Lock terminals' : 'Unlock terminals';
+    ask.hidden = lock.hidden || open;
+    ask.textContent = store.asking ? 'Stop waiting' : 'Unlock with my phone';
+    if (store.asking && store.asking !== said) say(askText(store.asking));
+    said = store.asking;
     setup.hidden = !offered || ready;
     typing.hidden = !open || store.watched === null;
     const text = store.draft && 'text' in store.draft ? store.draft.text : '';
     if (line.value !== text) line.value = text;
   });
-  return { unlock, type: () => line.focus() };
+  return { unlock, stopAsking: () => store.stopAsking(), type: () => line.focus() };
 }

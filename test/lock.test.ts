@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { KeyFile } from '../src/server/terminals/key-file.ts';
+import { askMs } from '../src/server/terminals/asks.ts';
 import { idleMs, Lock, longestMs, type Visitor } from '../src/server/terminals/lock.ts';
 import { Authenticator } from './support/authenticator.ts';
 
@@ -127,6 +128,96 @@ describe('unlocking', () => {
     );
     expect(lock.isOpen(other, token)).toBe(false);
     expect(lock.isOpen(owner, token)).toBe(true);
+  });
+});
+
+describe('unlocking another device with a phone', () => {
+  beforeEach(async () => void (await setUp()));
+
+  const ask = (visitor = owner) => {
+    const asked = lock.ask(visitor);
+    if (!asked) throw new Error('Not allowed to ask');
+    return asked;
+  };
+  const sign = async (number: string, phone = device) => {
+    const options = await lock.startApproval(owner, number);
+    return phone.answer({ ...owner, challenge: options?.challenge ?? '' });
+  };
+  const approve = async (number: string) =>
+    lock.finishApproval(owner, number, await sign(number)).catch(() => false);
+  const tokenOf = (answer: ReturnType<Lock['collect']>) =>
+    answer && answer !== 'waiting' ? answer.token : null;
+
+  it('opens the device that asked, once', async () => {
+    const { number, secret } = ask();
+    expect(lock.collect(owner, secret)).toBe('waiting');
+    expect(await approve(number)).toBe(true);
+    const token = tokenOf(lock.collect(owner, secret));
+    expect(lock.isOpen(owner, token)).toBe(true);
+    expect(lock.collect(owner, secret)).toBeNull();
+    file.remove(device.id.toString('base64url'));
+    expect(lock.isOpen(owner, token)).toBe(false);
+  });
+
+  it('opens only the device whose number was entered', async () => {
+    const thief = ask();
+    const headset = ask();
+    expect(thief.number).not.toBe(headset.number);
+    expect(await approve(headset.number)).toBe(true);
+    expect(lock.collect(owner, thief.secret)).toBe('waiting');
+    expect(lock.collect(owner, headset.number)).toBeNull();
+    expect(tokenOf(lock.collect(owner, headset.secret))).toBeTruthy();
+  });
+
+  it('refuses an answer meant for another device or another purpose', async () => {
+    const thief = ask();
+    const headset = ask();
+    const swapped = await sign(headset.number);
+    expect(await lock.finishApproval(owner, thief.number, swapped).catch(() => false)).toBe(false);
+    const unlocking = device.answer({ ...owner, challenge: await start() });
+    expect(await lock.finishApproval(owner, thief.number, unlocking).catch(() => false)).toBe(
+      false,
+    );
+    expect(await refused(lock.finishUnlock(owner, await sign(headset.number)))).toBeNull();
+    expect(lock.collect(owner, thief.secret)).toBe('waiting');
+  });
+
+  it('refuses a passkey it does not know, and one that did not check the person', async () => {
+    const { number, secret } = ask();
+    const stranger = await sign(number, new Authenticator());
+    expect(await lock.finishApproval(owner, number, stranger)).toBe(false);
+    const { challenge = '' } = (await lock.startApproval(owner, number)) ?? {};
+    const unchecked = device.answer({ ...owner, challenge, verified: false });
+    expect(await lock.finishApproval(owner, number, unchecked).catch(() => false)).toBe(false);
+    expect(lock.collect(owner, secret)).toBe('waiting');
+  });
+
+  it('ends when it takes too long, before or after approval, or is stopped', async () => {
+    const late = ask();
+    const signed = await sign(late.number);
+    now += askMs + 1;
+    expect(await lock.finishApproval(owner, late.number, signed)).toBe(false);
+    expect(lock.collect(owner, late.secret)).toBeNull();
+    const forgotten = ask();
+    expect(await approve(forgotten.number)).toBe(true);
+    now += askMs + 1;
+    expect(lock.collect(owner, forgotten.secret)).toBeNull();
+    const stopped = ask();
+    lock.stopAsking(stopped.secret);
+    expect(await lock.startApproval(owner, stopped.number)).toBeNull();
+  });
+
+  it('keeps people and addresses apart, and only a few devices waiting', async () => {
+    const other = { ...owner, user: 'other@example.com' };
+    const elsewhere = { ...owner, host: 'other.lab.example.com' };
+    expect(lock.ask(other)).toBeNull();
+    const first = ask();
+    for (const visitor of [other, elsewhere]) {
+      expect(await lock.startApproval(visitor, first.number)).toBeNull();
+      expect(lock.collect(visitor, first.secret)).toBeNull();
+    }
+    for (let extra = 0; extra < 3; extra++) ask();
+    expect(lock.collect(owner, first.secret)).toBeNull();
   });
 });
 
