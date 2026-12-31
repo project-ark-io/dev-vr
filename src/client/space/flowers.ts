@@ -22,24 +22,19 @@ const quarter: Bed[] = [
 ]);
 
 const kinds = ['daisy', 'tulip', 'spike', 'leafy'] as const;
-type Kind = (typeof kinds)[number];
 
-/** Neat rows, one kind to a bed. Each kind is drawn in one go, however many there are. */
+/** Neat rows, one kind to a bed. Each bed is drawn in one go, and not at all when out of view. */
 export function flowerBeds(): Group {
   const group = new Group();
   const random = randomFrom(77);
   const soil = new Paint();
-  const plants: Record<Kind, { place: Object3D; color: Color }[]> = {
-    daisy: [],
-    tulip: [],
-    spike: [],
-    leafy: [],
-  };
+  const shapes = { daisy: daisy(), tulip: tulip(), spike: spike(), leafy: leafy(), stem: stem() };
   for (let way = 0; way < 4; way++) {
     const turn = (way * Math.PI) / 2;
     const place = (x: number, y: number, z: number) =>
       new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), turn);
     quarter.forEach(({ x, z }, index) => {
+      const plants: { place: Object3D; color: Color }[] = [];
       drawBed(soil, (across, up, along) => place(x + across, up, z + along));
       const kind = kinds[(index + way) % kinds.length] ?? 'daisy';
       const color = lights.flowers[(index * 3 + way * 2) % lights.flowers.length] ?? '';
@@ -54,22 +49,19 @@ export function flowerBeds(): Group {
           plant.scale.setScalar(0.8 + random() * 0.4);
           plant.updateMatrix();
           const own = new Color(kind === 'leafy' ? garden.sprout : color);
-          plants[kind].push({
+          plants.push({
             place: plant,
             color: own.multiplyScalar(dusk * (0.8 + random() * 0.35)),
           });
         }
       }
+      group.add(copies(shapes[kind], plants));
+      const green = new Color(garden.sprout);
+      const stems = plants.map(({ place }) => ({ place, color: green }));
+      if (kind !== 'leafy') group.add(copies(shapes.stem, stems));
     });
   }
   group.add(soil.mesh(true));
-  const heads = { daisy: daisy(), tulip: tulip(), spike: spike(), leafy: leafy() };
-  for (const kind of kinds) {
-    group.add(copies(heads[kind], plants[kind]));
-    const green = new Color(garden.sprout);
-    const stems = plants[kind].map(({ place }) => ({ place, color: green }));
-    if (kind !== 'leafy') group.add(copies(stem(), stems));
-  }
   return group;
 }
 
