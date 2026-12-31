@@ -5,7 +5,8 @@ import { Panel } from '../panels/panel.ts';
 import { colors } from '../panels/theme.ts';
 import type { Place } from './layout.ts';
 import { Sparks } from './sparks.ts';
-import { Shape, type ShapeKind } from './shapes.ts';
+import type { Condition, PlantKind } from './plants.ts';
+import { Shape } from './shapes.ts';
 
 export interface NodeLabel {
   name: string;
@@ -16,10 +17,10 @@ export interface NodeLabel {
 }
 
 export interface NodeOptions {
-  kind: ShapeKind;
+  kind: PlantKind;
   small: boolean;
-  /** The shape's color, when it should stand out. */
-  tone?: string | undefined;
+  /** Read each time it is drawn, so the plant changes along with its label. */
+  condition: () => Condition;
   /** Dots circling the shape, for how busy it is. */
   sparks?: number;
   label: () => NodeLabel;
@@ -35,7 +36,7 @@ const sizes = {
 };
 const pixelsPerMetre = 1100;
 
-/** Something you can open: a wireframe shape floating over its name. */
+/** Something you can open: a plant floating over its name. */
 export class Node {
   readonly panel: Panel;
   readonly shape: Shape;
@@ -47,7 +48,7 @@ export class Node {
     this.#size = size;
     const height = size.shapeSpace + size.labelSpace;
     const width = options.kind === 'system' ? size.width + 0.12 : size.width;
-    this.shape = new Shape(options.kind, options.tone);
+    this.shape = new Shape(options.kind, options.condition());
     this.shape.group.scale.setScalar(size.shape);
     this.shape.group.position.set(0, height / 2 - size.shapeSpace / 2, 0.12);
     this.#sparks = options.sparks ? new Sparks(options.sparks) : null;
@@ -55,6 +56,7 @@ export class Node {
       const { canvas } = context;
       const box = { x: 0, y: 0, width: canvas.width, height: canvas.height };
       const active = hovered !== null || options.isFocused();
+      this.shape.update(options.condition());
       this.shape.highlight(active);
       if (active) drawCorners(context, box, options.isFocused() ? colors.focus : colors.line);
       this.#drawLabel(context, options.label(), options.textScale() * size.text);
@@ -91,7 +93,7 @@ export class Node {
   }
 
   animate(seconds: number): void {
-    this.shape.group.rotation.y = 0.5 + seconds * 0.35;
+    this.shape.animate(seconds);
     this.#sparks?.animate(seconds);
   }
 

@@ -95,6 +95,7 @@ export class TerminalView implements View {
     return {
       id,
       kind: 'terminal',
+      condition: () => ({ above: ['thriving'], below: [] }),
       small: false,
       place,
       press: () => this.#actions.open(id),

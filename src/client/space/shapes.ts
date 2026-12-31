@@ -1,105 +1,49 @@
-import {
-  BoxGeometry,
-  type BufferGeometry,
-  Color,
-  CylinderGeometry,
-  EdgesGeometry,
-  Group,
-  IcosahedronGeometry,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  OctahedronGeometry,
-  Quaternion,
-  TetrahedronGeometry,
-  Vector3,
-} from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Service } from '../../model/schema.ts';
-import { colors } from '../panels/theme.ts';
-
-export type ShapeKind = Service['kind'] | 'system' | 'repo' | 'terminal';
-
-const box = (width: number, height: number, depth: number) => new BoxGeometry(width, height, depth);
-const solids: Record<ShapeKind, () => BufferGeometry> = {
-  system: () => new IcosahedronGeometry(0.13),
-  compute: () => box(0.12, 0.12, 0.12),
-  function: () => new OctahedronGeometry(0.095),
-  database: () => new CylinderGeometry(0.07, 0.07, 0.13, 10),
-  queue: () =>
-    mergeGeometries([-0.07, 0, 0.07].map((x) => box(0.05, 0.09, 0.09).translate(x, 0, 0))),
-  storage: () => new CylinderGeometry(0.085, 0.055, 0.11, 8),
-  website: () => box(0.17, 0.12, 0.025),
-  /** A stack of disks. */
-  repo: () =>
-    mergeGeometries([-0.05, 0, 0.05].map((y) => box(0.15, 0.028, 0.15).translate(0, y, 0))),
-  /** A screen on a stand. */
-  terminal: () =>
-    mergeGeometries([
-      box(0.18, 0.12, 0.03).translate(0, 0.02, 0),
-      box(0.09, 0.02, 0.07).translate(0, -0.07, 0),
-    ]),
-  other: () => new TetrahedronGeometry(0.1),
-};
-const edgeRadius = 0.0022;
-const up = new Vector3(0, 1, 0);
+import { DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
+import { growPlant, type Condition, type PlantKind } from './plants.ts';
 
 /** Pointing goes through to the flat panel behind, so there is one thing to aim at. */
 const ignorePointing = () => {};
+const swayAngle = 0.35;
+const secondsPerSway = 9;
 
-/** A dark solid with glowing edges, like an old vector display. Hidden edges stay hidden. */
+/** A plant, or part of one. It is grown again when its condition changes. */
 export class Shape {
   readonly group = new Group();
-  readonly #edges: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
-  readonly #color: string;
+  readonly #kind: PlantKind;
+  readonly #plant: Mesh<ReturnType<typeof growPlant>, MeshBasicMaterial>;
+  #grown: string;
 
-  constructor(kind: ShapeKind, color: string = colors.line) {
-    this.#color = color;
-    const solid = solids[kind]();
-    const body = new Mesh(solid, new MeshBasicMaterial({ color: colors.panel }));
-    this.#edges = tubes(new EdgesGeometry(solid, 15), color);
-    body.raycast = ignorePointing;
-    this.#edges.raycast = ignorePointing;
-    this.group.add(body, this.#edges);
-    this.group.rotation.set(0.35, 0.5, 0);
+  constructor(kind: PlantKind, condition: Condition) {
+    this.#kind = kind;
+    this.#grown = JSON.stringify(condition);
+    const material = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false });
+    this.#plant = new Mesh(growPlant(kind, condition), material);
+    this.#plant.raycast = ignorePointing;
+    this.group.add(this.#plant);
+    this.group.rotation.set(0.12, -0.2, 0);
   }
 
+  update(condition: Condition): void {
+    const wanted = JSON.stringify(condition);
+    if (wanted === this.#grown) return;
+    this.#grown = wanted;
+    this.#plant.geometry.dispose();
+    this.#plant.geometry = growPlant(this.#kind, condition);
+  }
+
+  /** Brighter and a little larger. The panel's corners mark it too. */
   highlight(on: boolean): void {
-    this.#edges.material.color = new Color(on ? colors.focus : this.#color);
+    this.#plant.material.color.setScalar(on ? 1.3 : 1);
+    this.#plant.scale.setScalar(on ? 1.08 : 1);
+  }
+
+  /** Turns gently from side to side, so its front is always in view. */
+  animate(seconds: number): void {
+    this.group.rotation.y = Math.sin((seconds / secondsPerSway) * Math.PI * 2) * swayAngle;
   }
 
   dispose(): void {
-    for (const part of this.group.children) {
-      if (!(part instanceof Mesh)) continue;
-      part.geometry.dispose();
-      part.material.dispose();
-    }
-    this.#edges.dispose();
+    this.#plant.geometry.dispose();
+    this.#plant.material.dispose();
   }
-}
-
-/** Thin tubes, because plain lines are one pixel wide and shimmer in a headset. */
-function tubes(edges: BufferGeometry, color: string) {
-  const points = edges.getAttribute('position');
-  const tube = new CylinderGeometry(edgeRadius, edgeRadius, 1, 5);
-  const mesh = new InstancedMesh(tube, new MeshBasicMaterial({ color }), points.count / 2);
-  for (let index = 0; index < points.count; index += 2) {
-    const from = new Vector3().fromBufferAttribute(points, index);
-    const to = new Vector3().fromBufferAttribute(points, index + 1);
-    mesh.setMatrixAt(index / 2, between(from, to));
-  }
-  edges.dispose();
-  return mesh;
-}
-
-/** Stretches a one-metre upright tube between two points. */
-export function between(from: Vector3, to: Vector3): Matrix4 {
-  const along = to.clone().sub(from);
-  const length = along.length();
-  return new Matrix4().compose(
-    from.clone().add(to).divideScalar(2),
-    new Quaternion().setFromUnitVectors(up, along.divideScalar(length || 1)),
-    new Vector3(1, length, 1),
-  );
 }

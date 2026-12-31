@@ -1,5 +1,6 @@
 import type { PullRequestsReply, ServicesReply, WorkspaceReply } from '../../model/api.ts';
 import type { Connection, Repo, Service } from '../../model/schema.ts';
+import { daysUntouched, neglect } from './care.ts';
 import { readiness } from './readiness.ts';
 import type { Load } from './store.ts';
 
@@ -104,10 +105,14 @@ export function pullRequestText(
   });
   const open = lists.flatMap((list) => list.pullRequests);
   const ready = open.filter((item) => readiness(item) === 'ready').length;
+  const untouched = open.filter(
+    (item) => daysUntouched(item.updatedAt, Date.now()) >= neglect.days.wilting,
+  ).length;
+  const stale = untouched ? ` · ${untouched} stale` : '';
   const more = lists.some((list) => list.truncated) ? '+' : '';
   const failed = all.filter((status) => status === 'failed').length;
   if (failed === repos.length) return "Couldn't load pull requests";
   if (all.includes('loading')) return 'Loading pull requests…';
   const missing = failed ? ` · ${failed} not loaded` : '';
-  return `${open.length}${more} open · ${ready} ready${missing}`;
+  return `${open.length}${more} open · ${ready} ready${stale}${missing}`;
 }
