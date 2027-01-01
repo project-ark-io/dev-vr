@@ -16,6 +16,7 @@ it('says how much a service was used in plain words', () => {
   expect(activityText(activity('requests', 2039, 36))).toBe('2,039 requests · 36 failed');
   expect(activityText(activity('runs', 1, 0))).toBe('1 run');
   expect(activityText(activity('reads', 153_395))).toBe('153.4K reads');
+  expect(activityText(activity('messages', 2))).toBe('2 messages');
   expect(activityText(activity('bytes', 3_436_875))).toBe('3.4 MB sent');
   expect(activityText(activity('bytes', 640))).toBe('640 bytes sent');
   expect(activityText(activity('runs', 0, 0))).toBe('No runs recorded');

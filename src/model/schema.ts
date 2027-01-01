@@ -50,7 +50,7 @@ export const pullRequestDetailSchema = z.strictObject({
 
 /** How much a service was used over the last day. */
 export const activitySchema = z.strictObject({
-  unit: z.enum(['requests', 'runs', 'reads', 'bytes']),
+  unit: z.enum(['requests', 'runs', 'reads', 'messages', 'bytes']),
   /** A total for each hour, oldest first. */
   hours: z.array(count).length(24),
   /** How many failed over the whole day. Null when that isn't reported. */

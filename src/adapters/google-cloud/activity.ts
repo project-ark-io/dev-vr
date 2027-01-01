@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Activity } from '../../model/schema.ts';
+import { inTime } from '../in-time.ts';
 import type { Read, ResourceType } from './resources.ts';
 
 const hourMs = 3_600_000;
@@ -80,12 +81,7 @@ export async function readActivity(
 ): Promise<ActivityOf> {
   const metric = metrics[type];
   if (!metric) return unmeasured;
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<ActivityOf>((resolve) => {
-    timer = setTimeout(() => resolve(unmeasured), timeoutMs);
-  });
-  const found = readMetric(project, metric, { read, now }).catch(() => unmeasured);
-  return Promise.race([found, late]).finally(() => clearTimeout(timer));
+  return inTime(readMetric(project, metric, { read, now }), timeoutMs, unmeasured);
 }
 
 async function readMetric(
