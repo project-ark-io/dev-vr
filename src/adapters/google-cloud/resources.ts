@@ -1,13 +1,6 @@
 import { z } from 'zod';
 import type { Service } from '../../model/schema.ts';
-
-/** One thing running in a project, before it is grouped into a service on the map. */
-export interface Resource {
-  name: string;
-  health: Service['health'];
-  updatedAt: string | null;
-  version: string | null;
-}
+import type { Resource } from '../grouping.ts';
 
 export type Read = (url: string) => Promise<unknown>;
 

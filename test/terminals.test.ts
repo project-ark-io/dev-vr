@@ -52,7 +52,9 @@ describe.skipIf(!hasTmux)('keys in a real tmux', () => {
     const show = 'stty raw -echo; echo ready; cat -v';
     run('new-session', '-d', '-x', '200', '-y', '50', '-s', 'keys', show);
     id = (await adapter.listTerminals())[0]?.id ?? '';
-    await vi.waitFor(() => expect(run('capture-pane', '-p', '-t', id)).toContain('ready'));
+    // A busy computer can take a while to start a shell.
+    const ready = () => expect(run('capture-pane', '-p', '-t', id)).toContain('ready');
+    await vi.waitFor(ready, 5000);
   });
   afterAll(() => void run('kill-server'));
   const shown = async (strokes: Stroke[]) => {

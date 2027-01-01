@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { CloudAdapter } from '../../model/adapters.ts';
-import { serviceSchema, type Connection, type Service } from '../../model/schema.ts';
+import type { Connection, Service } from '../../model/schema.ts';
 import { parseSettings } from '../../workspace/config.ts';
 import { run } from '../command.ts';
-import { readActivity, type ActivityOf } from './activity.ts';
-import { readers, type Read, type Resource, type ResourceType } from './resources.ts';
+import { entriesOf, groupServices } from '../grouping.ts';
+import { readActivity } from './activity.ts';
+import { readers, type Read, type ResourceType } from './resources.ts';
 
 const types = Object.keys(readers) as [ResourceType, ...ResourceType[]];
 const products: Record<ResourceType, { label: string; kind: Service['kind'] }> = {
@@ -19,23 +20,10 @@ const products: Record<ResourceType, { label: string; kind: Service['kind'] }> =
 const settingsSchema = z.strictObject({
   project: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/),
   environment: z.string().min(1),
-  /** Each entry is one service on the map. It takes the resources whose whole name matches. */
-  services: z.array(
-    z.strictObject({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      group: z.string().min(1),
-      type: z.enum(types),
-      match: z.string().default('.*'),
-    }),
-  ),
-  connections: serviceConnections(),
+  services: entriesOf(types),
+  connections: z.array(z.strictObject({ from: z.string(), to: z.string() })).default([]),
 });
 type Settings = z.infer<typeof settingsSchema>;
-
-function serviceConnections() {
-  return z.array(z.strictObject({ from: z.string(), to: z.string() })).default([]);
-}
 
 /** Reads one Google Cloud project with the account signed in to `gcloud`. */
 export class GoogleCloud implements CloudAdapter {
@@ -55,77 +43,25 @@ export class GoogleCloud implements CloudAdapter {
   }
 
   async listServices(): Promise<Service[]> {
-    const { project, services } = this.#settings;
-    const used = [...new Set(services.map(({ type }) => type))];
+    const { project, environment, services: entries } = this.#settings;
+    const used = [...new Set(entries.map(({ type }) => type))];
     const [found, activity] = await Promise.all([
       byType(used, (type) => readers[type](project, this.#read)),
       byType(used, (type) => readActivity(project, type, this.#read)),
     ]);
-    const listed = services.flatMap((entry) => {
-      const all = found.get(entry.type) ?? [];
-      const matches = new RegExp(`^(?:${entry.match})$`);
-      const mine = all.filter(({ name }) => matches.test(name));
-      found.set(
-        entry.type,
-        all.filter((item) => !mine.includes(item)),
-      );
-      return mine.length ? [this.#service(entry, mine, activity.get(entry.type))] : [];
+    return groupServices(found, {
+      cloudId: this.#id,
+      environment,
+      entries,
+      products,
+      quiet: ['storage'],
+      activityOf: (type, resources) =>
+        activity.get(type)?.(resources.map(({ name }) => name)) ?? null,
     });
-    return [...listed, ...this.#leftovers(found, activity)];
   }
 
   async listConnections(): Promise<Connection[]> {
     return this.#settings.connections;
-  }
-
-  /** Shows what no entry matched, so something new in the cloud is noticed, not hidden. */
-  #leftovers(
-    found: Map<ResourceType, Resource[]>,
-    activity: Map<ResourceType, ActivityOf>,
-  ): Service[] {
-    return [...found].flatMap(([type, resources]) => {
-      if (type === 'storage' || resources.length === 0) return [];
-      const name = `Other ${products[type].label}`;
-      const entry = { id: `${this.#id}/other-${type}`, name, group: null, type };
-      return [this.#service(entry, resources, activity.get(type))];
-    });
-  }
-
-  #service(
-    {
-      id,
-      name,
-      group,
-      type,
-    }: { id: string; name: string; group: string | null; type: ResourceType },
-    resources: Resource[],
-    activityOf: ActivityOf | undefined,
-  ): Service {
-    const newest = resources.toSorted((a, b) =>
-      (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
-    )[0];
-    const worst = (['down', 'unknown'] as const).find((health) =>
-      resources.some((resource) => resource.health === health),
-    );
-    const many = resources.length > 1;
-    return serviceSchema.parse({
-      id,
-      name,
-      kind: products[type].kind,
-      cloudId: this.#id,
-      environment: this.#settings.environment,
-      group,
-      health: worst ?? 'healthy',
-      updatedAt: newest?.updatedAt ?? null,
-      // Many pieces can run different versions, so only a single one can name its own.
-      version: many ? null : (newest?.version ?? null),
-      parts: many ? resources.map((resource) => resource.name).sort() : [],
-      activity: activityOf?.(resources.map((resource) => resource.name)) ?? null,
-      details: [
-        { label: 'Product', value: products[type].label },
-        ...(many ? [{ label: 'Contains', value: String(resources.length) }] : []),
-      ],
-    });
   }
 }
 

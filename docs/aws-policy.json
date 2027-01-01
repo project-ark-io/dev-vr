@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DevVrReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:ListDistributions",
+        "cloudwatch:GetMetricData",
+        "dynamodb:DescribeTable",
+        "dynamodb:ListTables",
+        "ecs:DescribeServices",
+        "ecs:ListClusters",
+        "ecs:ListServices",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "lambda:GetFunctionConfiguration",
+        "lambda:ListFunctions",
+        "rds:DescribeDBInstances",
+        "s3:ListAllMyBuckets",
+        "sns:ListTopics",
+        "sqs:ListQueues",
+        "tag:GetResources"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

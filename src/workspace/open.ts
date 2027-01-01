@@ -1,3 +1,4 @@
+import { Aws } from '../adapters/aws/cloud.ts';
 import { GitHub } from '../adapters/github/code-host.ts';
 import { GoogleCloud } from '../adapters/google-cloud/cloud.ts';
 import { SampleCloud } from '../adapters/sample/cloud.ts';
@@ -27,6 +28,7 @@ const codeHosts: Record<string, (settings: unknown) => CodeHostAdapter> = {
 
 const clouds: Record<string, (id: string, settings: unknown) => CloudAdapter> = {
   sample: (id, settings) => SampleCloud.fromSettings(id, settings),
+  aws: (id, settings) => Aws.fromSettings(id, settings),
   'google-cloud': (id, settings) => GoogleCloud.fromSettings(id, settings),
 };
 

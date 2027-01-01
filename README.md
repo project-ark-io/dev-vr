@@ -4,7 +4,7 @@ A VR space for developers: see the pull requests about to merge, the agents work
 
 ![A made-up workspace as a map: glowing wireframe systems, with the repos that ship to each one underneath](docs/space.png)
 
-**Status: early development.** You can explore systems in VR: see which repos ship to which services, what is waiting to ship, how busy each service was over the last day, and read a pull request's diff. It reads GitHub and Google Cloud. You can also read and type into tmux terminals behind a passkey. AWS and agents are not built yet. It hasn't been tried on a real headset.
+**Status: early development.** You can explore systems in VR: see which repos ship to which services, what is waiting to ship, how busy each service was over the last day, and read a pull request's diff. It reads GitHub, Google Cloud and AWS. You can also read and type into tmux terminals behind a passkey. The AWS part has only been tested with made-up data, not a real account. Agents are not built yet. It hasn't been tried on a real headset.
 
 ## Set up
 
@@ -76,7 +76,10 @@ It can use these sources. All but `tmux` only ever read:
 | -------------- | ---------------------------------------------------------------------------------------------- | ------------- |
 | `github`       | Pull requests, workflow runs, commits                                                          | `gh`          |
 | `google-cloud` | Cloud Run, functions, App Engine, Hosting, Firestore, names of file storage, and their traffic | `gcloud`      |
+| `aws`          | ECS, Lambda, CloudFront, DynamoDB, RDS, SQS, SNS, names of S3 buckets, and their traffic       | `aws`         |
 | `tmux`         | Open terminals, and types into them once unlocked                                              | Nothing       |
+
+To add an AWS account, see [Use AWS](docs/aws.md).
 
 While the space is open it reads traffic again every two minutes, and pull requests and shipping every five. If that fails, it keeps the last data and says how old it is. Fireflies circling a plant show how busy the last hour was.
 
@@ -104,7 +107,7 @@ Point at a plant to see why it isn't thriving. **Tend**, or the T key, lists eve
 
 A system shows at most 10 branches and 10 roots, worst first. A repo whose shipping isn't tracked is judged by its pull requests alone.
 
-Its `connections` list says which services call each other, since no cloud reports that. Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.
+Its `connections` list says which services call each other, since no cloud reports that. Its `ships` list says which repo ships to which services. Add the `pipeline` (the workflow's file name) to find the live version from its runs. Services can also name their own version with a `source-commit` label or tag. Without either, the app says "Version not recorded" and counts the commits made since the service last changed.
 
 Add other names that must stay private to a `private-names.txt` beside it, one per line. Pushes from this checkout are then blocked if a commit contains any of them. See [the decision](docs/adr/0001-private-workspaces.md).
 

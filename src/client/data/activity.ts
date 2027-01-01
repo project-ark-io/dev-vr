@@ -4,6 +4,7 @@ const units: Record<Activity['unit'], [one: string, many: string]> = {
   requests: ['request', 'requests'],
   runs: ['run', 'runs'],
   reads: ['read', 'reads'],
+  messages: ['message', 'messages'],
   bytes: ['data sent', 'data sent'],
 };
 /** Bytes come in far larger numbers than anything counted one by one. */
