@@ -1,7 +1,15 @@
 import type { Repo, Service } from '../../model/schema.ts';
 import { activityText, sparksFor } from '../data/activity.ts';
 import type { WorkspaceStore } from '../data/store.ts';
-import { repoCare, serviceCare } from '../data/care.ts';
+import {
+  isNeglected,
+  repoCare,
+  repoNeeds,
+  serviceCare,
+  serviceNeeds,
+  type Need,
+} from '../data/care.ts';
+import { tendList } from '../data/tend.ts';
 import { deploysOf, shippingText, worstShipping } from '../data/shipping.ts';
 import { healthLabels, healthText, pullRequestText, worstHealth } from '../data/systems.ts';
 import type { SystemParts } from '../data/systems.ts';
@@ -19,6 +27,15 @@ export const kindLabels: Record<Service['kind'], string> = {
   storage: 'File storage',
   website: 'Website',
   other: 'Other service',
+};
+
+const reason = (needs: Need[]) => {
+  const [worst] = needs;
+  return worst ? safeLine(worst.text) : null;
+};
+const spoken = (needs: Need[]) => {
+  const texts = needs.filter(isNeglected).map(({ text }) => text);
+  return texts.length ? `. Needs tending: ${texts.join('. ')}` : '';
 };
 
 export const repoItemId = (repoId: string) => `repo ${repoId}`;
@@ -44,7 +61,8 @@ export function repoItem(
       color: shippingColors[worstShipping(deploysOf(store.deploys, repo.id))],
       health: null,
     }),
-    describe: () => `${repo.name}. Repo. ${shipped()}. ${pulls()}`,
+    why: () => reason(repoNeeds(repo, store)),
+    describe: () => `${repo.name}. Repo. ${shipped()}. ${pulls()}${spoken(repoNeeds(repo, store))}`,
   };
 }
 
@@ -65,6 +83,7 @@ export function serviceItem(
     sparks: sparksFor(service),
     condition: () => ({ above: [serviceCare(service)], below: [] }),
     label: () => ({ name: safeLine(name), lines, color: healthColors[health], health }),
+    why: () => reason(serviceNeeds(service)),
     describe: () => `${name}. ${kindLabels[kind]}. ${healthLabels[health]}${busy}`,
   };
 }
@@ -121,6 +140,10 @@ export function systemItem(
       color: healthColors[health ?? 'unknown'],
       health,
     }),
+    why: () => {
+      const [worst] = tendList([system], store).tasks;
+      return worst ? safeLine(`${worst.name}: ${worst.text}`) : null;
+    },
     describe: () => `${system.name}. System. ${facts().join('. ')}`,
   };
 }

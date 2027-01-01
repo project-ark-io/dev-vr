@@ -28,7 +28,7 @@ export function deploysOf(load: Load<DeploysReply>, repoId: string): Deploy[] {
   return load.status === 'ready' ? load.value.deploys.filter((d) => d.repoId === repoId) : [];
 }
 
-const commits = (count: number) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
+export const commits = (count: number) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
 
 /** For a repo that ships to several places, the one that is furthest behind. */
 export function shippingText(load: Load<DeploysReply>, repoId: string): string {

@@ -24,6 +24,8 @@ export interface NodeOptions {
   /** Dots circling the shape, for how busy it is. */
   sparks?: number;
   label: () => NodeLabel;
+  /** Why it isn't thriving, or null. Shown while it is pointed at. */
+  why?: () => string | null;
   isFocused: () => boolean;
   textScale: () => number;
   press: () => void;
@@ -59,7 +61,10 @@ export class Node {
       this.shape.update(options.condition());
       this.shape.highlight(active);
       if (active) drawCorners(context, box, options.isFocused() ? colors.focus : colors.line);
-      this.#drawLabel(context, options.label(), options.textScale() * size.text);
+      const label = options.label();
+      const why = active ? options.why?.() : null;
+      if (why) label.lines = [...label.lines.slice(0, -1), why];
+      this.#drawLabel(context, label, options.textScale() * size.text);
       return [{ id: 'node', ...box, press: options.press }];
     });
     this.panel.mesh.add(this.shape.group);
